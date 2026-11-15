@@ -426,7 +426,7 @@ pub fn to_text(o: &Options) -> String {
 /// Written under a temporary name first, so a crash never leaves a half-written settings file.
 pub fn save(path: &Path, o: &Options) -> io::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
+        crate::util::create_folder(parent).map_err(io::Error::other)?;
     }
     let tmp = with_suffix(path, ".tmp");
     fs::write(&tmp, to_text(o))?;

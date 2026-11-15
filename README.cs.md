@@ -61,7 +61,7 @@ rxmltv [volby]
 | Volba | Význam |
 |-------|--------|
 | `--days <n>` | Kolik dní stáhnout, počínaje dneškem (výchozí 7) |
-| `--output <soubor>` | Výstupní soubor (výchozí `xmltv.xml`). Název končící na `.gz` se zapíše komprimovaně (gzip) |
+| `--output <soubor>` | Výstupní soubor (výchozí `xmltv.xml`). Název končící na `.gz` se zapíše komprimovaně (gzip). Chybějící složka se vytvoří (terminálové rozhraní se nejdřív zeptá); pokud má složka stejný název jako existující soubor, chyba to řekne |
 | `--cache-dir <složka>` | Složka mezipaměti (výchozí `~/.rxmltv/cache`; úvodní `~` je domovská složka) |
 | `--lang <en\|cs\|sk>` | Jazyk rozhraní (výchozí: podle `LC_ALL` / `LANG`, jinak angličtina) |
 | `--service` | Běh jako služba bez terminálového rozhraní: aktualizuje v časech z `update_times`, posílá oznámení přes Apprise a sdílí přes HTTP, je-li zapnuto `service_serve` (viz níže a `docs/SERVICE.md`) |

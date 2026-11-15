@@ -74,6 +74,8 @@ pub enum Action {
     PurgeCache,
     /// Switch the Guide between the list and the grid layout.
     ToggleLayout,
+    /// The output file was changed: if its folder is missing, ask whether to create it.
+    CheckFolder,
     /// Start or stop sharing the output file over HTTP.
     ToggleShare,
     /// `b` on a programme: remove its notification, or open the dialog to set one.
@@ -207,6 +209,8 @@ struct App {
     share: ShareTab,
     notifications_tab: NotificationsTab,
     notify: NotifyState,
+    /// A question waiting for y or n: create the output folder?
+    confirm: Option<Confirm>,
     /// Notifications waiting for the user to close them.
     popups: VecDeque<(String, String)>,
     /// Airings already shown as a popup in this session.
@@ -271,6 +275,7 @@ impl App {
             share: ShareTab::new(),
             notifications_tab: NotificationsTab::new(),
             notify: NotifyState::new(),
+            confirm: None,
             popups: VecDeque::new(),
             popped: HashSet::new(),
             last_notify_check: Instant::now(),
@@ -318,6 +323,23 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// Is the folder of the output file there? If it is missing the user is asked whether to create it; if a file
+    /// has its name that is said. True when the folder exists and nothing needs to be asked.
+    fn check_output_folder(&mut self, start_update: bool) -> bool {
+        let Some(folder) = crate::util::output_folder(&self.opts.output) else { return true };
+        match crate::util::folder_state(&folder) {
+            crate::util::FolderState::Exists => true,
+            crate::util::FolderState::Missing => {
+                self.confirm = Some(Confirm { folder, start_update });
+                false
+            }
+            crate::util::FolderState::BlockedByFile(file) => {
+                self.set_status(crate::util::blocked_message(&folder, &file));
+                false
+            }
+        }
     }
 
     /// Starts Apprise in the background; the result comes back through `apprise_rx`.
@@ -417,6 +439,31 @@ impl App {
             return;
         }
 
+        if let Some(confirm) = self.confirm.take() {
+            match key.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                    match crate::util::create_folder(&confirm.folder) {
+                        Ok(()) => {
+                            self.set_status(t!("Created the folder {folder}.", folder = confirm.folder.display()));
+                            if confirm.start_update {
+                                self.apply(Action::StartUpdate);
+                            }
+                        }
+                        Err(e) => self.set_status(e),
+                    }
+                }
+                KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                    self.set_status(if confirm.start_update {
+                        t!("The folder was not created, so the update was not started.")
+                    } else {
+                        t!("The folder was not created.")
+                    });
+                }
+                _ => self.confirm = Some(confirm), // any other key: the question stays
+            }
+            return;
+        }
+
         if !self.popups.is_empty() {
             // a notification is showing: Enter, Space or Esc closes it, other keys are ignored
             if matches!(key.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char(' ')) {
@@ -494,8 +541,14 @@ impl App {
             Action::Status(text) => self.set_status(text),
             Action::SaveConfig => self.save_config(),
             Action::StartUpdate => {
-                self.goto(Tab::Update);
-                self.update.start(&self.opts, &self.handle);
+                // the update writes into the output folder: it must exist (or be made, if the user agrees)
+                if self.check_output_folder(true) {
+                    self.goto(Tab::Update);
+                    self.update.start(&self.opts, &self.handle);
+                }
+            }
+            Action::CheckFolder => {
+                self.check_output_folder(false);
             }
             Action::StartUpload => {
                 self.goto(Tab::Upload);
@@ -688,6 +741,10 @@ impl App {
             draw_popup(f, area, title, body, self.popups.len());
         }
 
+        if let Some(confirm) = &self.confirm {
+            draw_confirm(f, area, confirm);
+        }
+
         if self.help {
             draw_help(f, area);
         }
@@ -715,6 +772,33 @@ impl App {
         };
         f.render_widget(Paragraph::new(line), area);
     }
+}
+
+/// A question that is answered with y or n.
+struct Confirm {
+    folder: PathBuf,
+    /// Answering yes also starts the update that was asked for.
+    start_update: bool,
+}
+
+fn draw_confirm(f: &mut Frame, area: Rect, confirm: &Confirm) {
+    let lines = vec![
+        Line::styled(
+            t!("The folder {folder} does not exist. Create it?", folder = confirm.folder.display()),
+            Style::new().add_modifier(Modifier::BOLD),
+        ),
+        Line::raw(""),
+        Line::styled(t!("y  yes, create it    n  no"), Style::new().fg(Color::Cyan)),
+    ];
+    let popup = centered(area, 80.min(area.width), 6);
+    f.render_widget(Clear, popup);
+    f.render_widget(
+        Paragraph::new(lines)
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: false })
+            .block(Block::bordered().title(format!(" {} ", t!("Create folder?"))).border_style(Style::new().fg(Color::Yellow))),
+        popup,
+    );
 }
 
 /// A terminal bell.

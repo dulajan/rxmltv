@@ -27,7 +27,7 @@ pub fn read_lines(path: &Path) -> Vec<String> {
 /// Written under a temporary name first, so a crash never leaves half a file.
 pub fn write_lines(path: &Path, lines: &[String]) -> io::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
+        crate::util::create_folder(parent).map_err(io::Error::other)?;
     }
     let tmp = with_suffix(path, ".tmp");
     let mut text = lines.join("\n");

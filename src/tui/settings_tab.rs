@@ -531,7 +531,14 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
         Item::Days => o.days = crate::parse_positive(t!("Days"), text)?,
         Item::Concurrency => o.concurrency = crate::parse_concurrency(t!("Parallel downloads"), text)?,
         Item::Output => {
-            o.output = crate::util::expand_home(&not_empty(t!("The output file name"))?).to_string_lossy().to_string()
+            let output = crate::util::expand_home(&not_empty(t!("The output file name"))?).to_string_lossy().to_string();
+            // refuse a folder that cannot be made, and say why (a file has that name); a missing one is offered
+            if let Some(folder) = crate::util::output_folder(&output) {
+                if let crate::util::FolderState::BlockedByFile(file) = crate::util::folder_state(&folder) {
+                    return Err(crate::util::blocked_message(&folder, &file));
+                }
+            }
+            o.output = output;
         }
         Item::CacheDir => o.cache_dir = not_empty(t!("The cache folder"))?,
         Item::FavoriteColor => {
@@ -690,8 +697,12 @@ impl SettingsTab {
                 KeyCode::Esc => self.edit = None,
                 KeyCode::Enter => match commit(edit.item, &edit.input.value(), o) {
                     Ok(()) => {
+                        let was_output = edit.item == Item::Output;
                         self.edit = None;
                         self.dirty = true;
+                        if was_output {
+                            return Action::CheckFolder; // ask whether to create the folder if it is missing
+                        }
                     }
                     Err(message) => edit.error = Some(message),
                 },
@@ -919,6 +930,27 @@ mod tests {
         assert!(commit(Item::Concurrency, "64", &mut o).is_ok());
         assert!(commit(Item::Concurrency, "65", &mut o).is_err());
         assert_eq!(o.concurrency, 64);
+    }
+
+    #[test]
+    fn an_output_folder_blocked_by_a_file_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-output-folder", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("epg");
+        std::fs::write(&file, "x").unwrap();
+
+        let mut o = Options::default();
+        let blocked = file.join("guide.xml");
+        let error = commit(Item::Output, blocked.to_string_lossy().as_ref(), &mut o).unwrap_err();
+        assert!(error.contains("is a file, not a folder"), "{error}");
+        assert_eq!(o.output, Options::default().output); // not changed
+
+        // a folder that merely does not exist is accepted (the app offers to create it)
+        let missing = dir.join("new-folder").join("guide.xml");
+        commit(Item::Output, missing.to_string_lossy().as_ref(), &mut o).unwrap();
+        assert!(o.output.ends_with("guide.xml"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

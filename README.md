@@ -60,7 +60,7 @@ rxmltv [options]
 | Option | Meaning |
 |--------|---------|
 | `--days <n>` | Days to download, starting today (default 7) |
-| `--output <file>` | Output file (default `xmltv.xml`). A name ending in `.gz` is written gzip-compressed |
+| `--output <file>` | Output file (default `xmltv.xml`). A name ending in `.gz` is written gzip-compressed. A missing folder is created (the terminal UI asks first); if a file has the folder's name, the error says so |
 | `--cache-dir <dir>` | Cache folder (default `~/.rxmltv/cache`; a leading `~` is the home folder) |
 | `--lang <en\|cs\|sk>` | Language of the interface (default: from `LC_ALL` / `LANG`, else English) |
 | `--service` | Run as a service, without the terminal UI: update at the times in `update_times`, send Apprise notifications, share over HTTP if `service_serve` is on (see below and `docs/SERVICE.md`) |

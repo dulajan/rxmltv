@@ -891,7 +891,7 @@ pub struct CatalogEntry {
 #[cfg(feature = "tui")]
 pub async fn load_raw_channels(cache_dir: &str, refresh: bool) -> Result<Vec<RawChannel>, String> {
     let dir = util::expand_home(cache_dir);
-    fs::create_dir_all(&dir).map_err(|e| t!("Cannot create {path}: {error}", path = dir.display(), error = e))?;
+    util::create_folder(&dir)?;
     let fetcher = Fetcher::new(&dir, 2, false, false).map_err(|e| e.to_string())?;
     fetcher
         .get(CHANNEL_LIST_URI, CHANNEL_LIST_FILE, refresh, parse_channel_list)
@@ -998,7 +998,7 @@ impl Drop for PendingTasks {
 
 async fn run(opts: Options) -> Result<u8, BoxError> {
     let cache_dir = util::expand_home(&opts.cache_dir);
-    fs::create_dir_all(&cache_dir)?;
+    util::create_folder(&cache_dir)?;
 
     let tz = chrono_tz::Europe::Prague;
     let today = Utc::now().with_timezone(&tz).date_naive();
@@ -1072,7 +1072,7 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
 
     let full = std::path::absolute(&opts.output)?;
     if let Some(parent) = full.parent() {
-        fs::create_dir_all(parent)?;
+        util::create_folder(parent)?; // says so when a file has the name of the folder
     }
     let programmes_tmp = with_suffix(&full, ".programmes.tmp");
     let output_tmp = with_suffix(&full, ".tmp");

@@ -61,7 +61,7 @@ rxmltv [voľby]
 | Voľba | Význam |
 |-------|--------|
 | `--days <n>` | Koľko dní stiahnuť, počnúc dneškom (predvolene 7) |
-| `--output <súbor>` | Výstupný súbor (predvolene `xmltv.xml`). Názov končiaci na `.gz` sa zapíše komprimovane (gzip) |
+| `--output <súbor>` | Výstupný súbor (predvolene `xmltv.xml`). Názov končiaci na `.gz` sa zapíše komprimovane (gzip). Chýbajúci priečinok sa vytvorí (terminálové rozhranie sa najprv opýta); ak má priečinok rovnaký názov ako existujúci súbor, chyba to povie |
 | `--cache-dir <priečinok>` | Priečinok vyrovnávacej pamäte (predvolene `~/.rxmltv/cache`; úvodná `~` je domovský priečinok) |
 | `--lang <en\|cs\|sk>` | Jazyk rozhrania (predvolene: podľa `LC_ALL` / `LANG`, inak angličtina) |
 | `--service` | Beh ako služba bez terminálového rozhrania: aktualizuje v časoch z `update_times`, posiela oznámenia cez Apprise a zdieľa cez HTTP, ak je zapnuté `service_serve` (pozri nižšie a `docs/SERVICE.md`) |
