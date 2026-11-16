@@ -1,7 +1,8 @@
 # Builds the Rust binary for Linux, FreeBSD, Windows and macOS (x86-64, ARM64 and, where they exist, RISC-V,
 # 32-bit ARMv7 and MIPS little-endian) on every push/PR to main. Tests run on every target that can execute on its runner.
 # Pushing a tag starting with "v" additionally creates a GitHub release with all builds, plus .deb and .rpm
-# packages for Linux (x86-64, ARM64, ARMv7, RISC-V, mipsel).
+# packages for Linux (x86-64, ARM64, ARMv7, RISC-V, mipsel), and .ipk packages for OpenWrt routers and
+# Enigma2 receivers.
 name: build
 
 on:
@@ -196,6 +197,40 @@ jobs:
             done
           done
           for deb in dist/*.deb; do dpkg-deb --info "$deb" | head -n 12; done
+
+      # .ipk packages (opkg): OpenWrt routers and Enigma2 receivers. The same static binaries, packaged under the
+      # architecture names opkg knows the devices by (packaging/ipk/build-ipk.sh).
+      - name: IPK packages (OpenWrt, Enigma2)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          build() { # flavour, opkg architecture, build id
+            bin="artifacts/rxmltv-$3/rxmltv"
+            if [ ! -f "$bin" ]; then
+              echo "::warning::no $3 build, so no $1 package for $2"
+              return
+            fi
+            chmod +x "$bin"
+            sh packaging/ipk/build-ipk.sh "$1" "$2" "$version" "$bin" dist
+          }
+          for pair in \
+            x86_64:linux-x64 \
+            aarch64_generic:linux-arm64 aarch64_cortex-a53:linux-arm64 aarch64_cortex-a72:linux-arm64 \
+            arm_cortex-a7_neon-vfpv4:linux-armv7 arm_cortex-a9_vfpv3-d16:linux-armv7 arm_cortex-a9_neon:linux-armv7 \
+            arm_cortex-a15_neon-vfpv4:linux-armv7 \
+            mipsel_24kc:linux-mipsel mipsel_74kc:linux-mipsel \
+            riscv64_riscv64:linux-riscv64
+          do
+            build openwrt "${pair%%:*}" "${pair##*:}"
+          done
+          for pair in \
+            mips32el:linux-mipsel \
+            armv7ahf-neon:linux-armv7 cortexa15hf-neon-vfpv4:linux-armv7 cortexa9hf-neon:linux-armv7 \
+            aarch64:linux-arm64
+          do
+            build enigma2 "${pair%%:*}" "${pair##*:}"
+          done
 
       - name: Checksums
         run: |

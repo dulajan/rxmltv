@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+echo "rxmltv is installed. Edit /etc/rxmltv/.rxmltv/rxmltv.conf, then:"
+echo "  /etc/init.d/rxmltv enable && /etc/init.d/rxmltv start"
+exit 0

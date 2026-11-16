@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -n "$D" ] && exit 0
+echo "rxmltv is installed. Edit /etc/rxmltv/.rxmltv/rxmltv.conf, then:"
+echo "  /etc/init.d/rxmltv start"
+echo "  update-rc.d rxmltv defaults 99     (to start it at every boot)"
+exit 0

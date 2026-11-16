@@ -61,3 +61,10 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# shell scripts and service files run on Unix: always LF
+packaging/ipk/** text eol=lf
+packaging/scripts/** text eol=lf
+packaging/service/freebsd/* text eol=lf
+packaging/service/openrc/* text eol=lf
+packaging/service/systemd/* text eol=lf

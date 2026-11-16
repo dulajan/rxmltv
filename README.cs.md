@@ -38,6 +38,11 @@ Nainstalují `rxmltv` do `/usr/bin` a dokumentaci do `/usr/share/doc/rxmltv`. Pr
 jako v archivu tar.gz, takže balíčky nemají žádné závislosti; `curl` je jen doporučený (používá se pro nahrávání).
 Nastavení a mezipaměť zůstávají pro každého uživatele zvlášť v `~/.rxmltv`.
 
+**Routery s OpenWrt a přijímače s Enigma2** dostanou balíčky `.ipk` (opkg), `rxmltv-<verze>-openwrt-<architektura>.ipk`
+a `rxmltv-<verze>-enigma2-<architektura>.ipk`, pro běžné architektury: vyberte tu, kterou vypíše `opkg print-architecture`.
+Obsahují hotovou službu (init skript a nastavení, instalací se nespustí). OpenWrt 25.12 a novější používají `apk` a big-endian
+MIPS se nesestavuje. Postup je v [docs/SERVICE.md](docs/SERVICE.md) (anglicky), v oddílu 7.
+
 Sestavení pro mipsel je experimentální: Rust pro něj nemá předpřipravenou standardní knihovnu, proto se sestavuje
 nightly Rustem s volbou `-Zbuild-std`. Pokud se toto sestavení pokazí, vydání prostě vyjde bez souborů pro mipsel.
 Je to statický program s programovou pohyblivou řádovou čárkou, který běží na každém little-endian systému MIPS32r2

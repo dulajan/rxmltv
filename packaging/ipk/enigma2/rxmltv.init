@@ -1,0 +1,39 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          rxmltv
+# Required-Start:    $network $remote_fs
+# Required-Stop:     $network
+# Default-Start:     3 4 5
+# Default-Stop:      0 1 2 6
+# Short-Description: rxmltv: XMLTV guide updater and HTTP server
+### END INIT INFO
+#
+# Start it with /etc/init.d/rxmltv start. To start it at every boot:  update-rc.d rxmltv defaults 99
+# The settings are /etc/rxmltv/.rxmltv/rxmltv.conf (HOME is /etc/rxmltv). Log: /var/log/rxmltv.log
+
+DAEMON=/usr/bin/rxmltv
+PIDFILE=/var/run/rxmltv.pid
+LOG=/var/log/rxmltv.log
+
+case "$1" in
+  start)
+    mkdir -p /tmp/rxmltv
+    echo "Starting rxmltv"
+    HOME=/etc/rxmltv start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c "exec $DAEMON --service >>$LOG 2>&1"
+    ;;
+  stop)
+    echo "Stopping rxmltv"
+    start-stop-daemon -K -p "$PIDFILE" 2>/dev/null
+    rm -f "$PIDFILE"
+    ;;
+  restart|force-reload)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}" >&2
+    exit 1
+    ;;
+esac
+exit 0

@@ -196,6 +196,45 @@ To open the HTTP server to other computers, Windows Firewall asks for permission
   ```
 - **Docker or anything that keeps a process running**: run `rxmltv --service` in the foreground and mount a folder as the home.
 
+## 7. OpenWrt routers and Enigma2 receivers (.ipk packages)
+
+The releases have `.ipk` packages (the format of **opkg**) for routers running OpenWrt and for satellite/cable receivers running Enigma2
+(OpenATV, OpenPLi, ...). They contain the static `rxmltv` program, an init script and a ready settings file; the service is **not**
+started or enabled by installing.
+
+Pick the file whose architecture your device has. On the device: `opkg print-architecture` lists them (the last, highest number is
+the most specific). The file name is `rxmltv-<version>-openwrt-<architecture>.ipk` or `rxmltv-<version>-enigma2-<architecture>.ipk`:
+
+| For | Architectures with a package |
+|---|---|
+| OpenWrt | `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a9_neon`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mipsel_74kc`, `riscv64_riscv64` |
+| Enigma2 | `mips32el`, `armv7ahf-neon`, `cortexa15hf-neon-vfpv4`, `cortexa9hf-neon`, `aarch64` |
+
+If yours is not there, ask; it takes one line to add a name if the CPU is one of those families. Not covered: big-endian MIPS
+(`mips_24kc`, most Atheros/ath79 routers), and OpenWrt 25.12 and newer, which use `apk` instead of opkg.
+
+```sh
+scp rxmltv-<version>-openwrt-mipsel_24kc.ipk root@router:/tmp/
+ssh root@router
+opkg install /tmp/rxmltv-<version>-openwrt-mipsel_24kc.ipk
+vi /etc/rxmltv/.rxmltv/rxmltv.conf                         # groups, update time, port
+/etc/init.d/rxmltv enable && /etc/init.d/rxmltv start      # Enigma2: /etc/init.d/rxmltv start ; update-rc.d rxmltv defaults 99
+logread -e rxmltv                                          # Enigma2: tail -f /var/log/rxmltv.log
+```
+
+- **The settings** are `/etc/rxmltv/.rxmltv/rxmltv.conf` (the init script sets `HOME=/etc/rxmltv`); opkg keeps your edits when you upgrade.
+  The guide and the cache are written to `/tmp` (memory), which saves the flash and starts empty after a reboot (the service updates
+  again at start). To keep them, mount a USB stick or disk and point `output` and `cache_dir` at it.
+- **Size**: the program is about as big as on a PC. On a router with little flash, install to external storage
+  (`opkg -d usb install ...` with a `dest usb /mnt/usb` line in `/etc/opkg.conf`) or build the program without the terminal UI
+  (`cargo build --release --no-default-features`).
+- **Enigma2**: the settings share the guide at `http://127.0.0.1:8080/epg.xml.gz` (only this receiver can connect). Give that
+  address as the source of the XMLTV importer you use (for example EPGImport), with a channel mapping from the XMLTV ids
+  (`rxmltv --list-channels` shows them) to your services. Use `--bind 0.0.0.0` (`serve_bind`) to share it with other devices.
+- Notifications through Apprise need the `apprise` program on the device, which small devices usually lack: run the service on a
+  computer for those.
+- Time: the schedule uses the device's clock, so set the time zone and NTP (OpenWrt) or the time source (Enigma2).
+
 ## Troubleshooting
 
 - *Nothing is updated*: look at the first lines of the log: "Service started. Updates at ..." shows the times it understood.
