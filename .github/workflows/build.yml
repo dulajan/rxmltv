@@ -2,7 +2,7 @@
 # 32-bit ARMv7 and MIPS little-endian) on every push/PR to main. Tests run on every target that can execute on its runner.
 # Pushing a tag starting with "v" additionally creates a GitHub release with all builds, plus .deb and .rpm
 # packages for Linux (x86-64, ARM64, ARMv7, RISC-V, mipsel), and .ipk packages for OpenWrt routers and
-# Enigma2 receivers.
+# Enigma2 receivers, and .apk packages for OpenWrt 25.12 and newer.
 name: build
 
 on:
@@ -198,13 +198,15 @@ jobs:
           done
           for deb in dist/*.deb; do dpkg-deb --info "$deb" | head -n 12; done
 
-      # .ipk packages (opkg): OpenWrt routers and Enigma2 receivers. The same static binaries, packaged under the
-      # architecture names opkg knows the devices by (packaging/ipk/build-ipk.sh).
-      - name: IPK packages (OpenWrt, Enigma2)
+      # .ipk packages (opkg) for OpenWrt routers and Enigma2 receivers, and .apk packages for OpenWrt 25.12 and newer.
+      # The same static binaries, packaged under the architecture names the devices know themselves by
+      # (packaging/ipk/build-ipk.sh, packaging/apk/build-apk.py).
+      - name: IPK and APK packages (OpenWrt, Enigma2)
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
+          python3 packaging/apk/build-apk.py --self-test
           build() { # flavour, opkg architecture, build id
             bin="artifacts/rxmltv-$3/rxmltv"
             if [ ! -f "$bin" ]; then
@@ -213,6 +215,9 @@ jobs:
             fi
             chmod +x "$bin"
             sh packaging/ipk/build-ipk.sh "$1" "$2" "$version" "$bin" dist
+            if [ "$1" = openwrt ]; then
+              python3 packaging/apk/build-apk.py "$2" "$version" "$bin" dist
+            fi
           }
           for pair in \
             x86_64:linux-x64 \

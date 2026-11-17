@@ -68,3 +68,4 @@ packaging/scripts/** text eol=lf
 packaging/service/freebsd/* text eol=lf
 packaging/service/openrc/* text eol=lf
 packaging/service/systemd/* text eol=lf
+packaging/apk/** text eol=lf

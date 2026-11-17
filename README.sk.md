@@ -40,8 +40,9 @@ Nastavenia a vyrovnávacia pamäť zostávajú pre každého používateľa zvl�
 
 **Routery s OpenWrt a prijímače s Enigma2** dostanú balíčky `.ipk` (opkg), `rxmltv-<verzia>-openwrt-<architektúra>.ipk`
 a `rxmltv-<verzia>-enigma2-<architektúra>.ipk`, pre bežné architektúry: vyberte tú, ktorú vypíše `opkg print-architecture`.
-Obsahujú hotovú službu (init skript a nastavenia, inštaláciou sa nespustí). OpenWrt 25.12 a novšie používajú `apk` a big-endian
-MIPS sa nezostavuje. Postup je v [docs/SERVICE.md](docs/SERVICE.md) (po anglicky), v oddiele 7.
+Obsahujú hotovú službu (init skript a nastavenia, inštaláciou sa nespustí). OpenWrt 25.12 a novšie namiesto opkg používajú `apk`:
+pre ne sú súbory `rxmltv-<verzia>-openwrt-<architektúra>.apk` (`apk add --allow-untrusted <súbor>`; architektúra je v
+`/etc/apk/arch`). Big-endian MIPS sa nezostavuje. Postup je v [docs/SERVICE.md](docs/SERVICE.md) (po anglicky), v oddiele 7.
 
 Zostavenie pre mipsel je experimentálne: Rust pre neho nemá predpripravenú štandardnú knižnicu, preto sa zostavuje
 nightly Rustom s voľbou `-Zbuild-std`. Ak sa toto zostavenie pokazí, vydanie jednoducho vyjde bez súborov pre mipsel.

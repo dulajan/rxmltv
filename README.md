@@ -40,8 +40,9 @@ Settings and the cache stay per user, in `~/.rxmltv`.
 
 **OpenWrt routers and Enigma2 receivers** get `.ipk` packages (opkg), `rxmltv-<version>-openwrt-<architecture>.ipk` and
 `rxmltv-<version>-enigma2-<architecture>.ipk`, for the common architectures: pick the one `opkg print-architecture` lists.
-They bring a ready service (init script and settings, not started by installing). OpenWrt 25.12 and newer use `apk` and big-endian
-MIPS is not built. Instructions are in [docs/SERVICE.md](docs/SERVICE.md), section 7.
+They bring a ready service (init script and settings, not started by installing). OpenWrt 25.12 and newer use `apk` instead of opkg:
+for them there are `rxmltv-<version>-openwrt-<architecture>.apk` files (`apk add --allow-untrusted <file>`; the architecture is in
+`/etc/apk/arch`). Big-endian MIPS is not built. Instructions are in [docs/SERVICE.md](docs/SERVICE.md), section 7.
 
 The mipsel build is experimental: Rust has no prebuilt standard library for it, so it is built with nightly Rust and
 `-Zbuild-std`. If that build breaks, a release simply comes without the mipsel files. It is a static soft-float

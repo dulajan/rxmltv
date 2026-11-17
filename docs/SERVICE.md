@@ -196,32 +196,40 @@ To open the HTTP server to other computers, Windows Firewall asks for permission
   ```
 - **Docker or anything that keeps a process running**: run `rxmltv --service` in the foreground and mount a folder as the home.
 
-## 7. OpenWrt routers and Enigma2 receivers (.ipk packages)
+## 7. OpenWrt routers and Enigma2 receivers (.ipk and .apk packages)
 
-The releases have `.ipk` packages (the format of **opkg**) for routers running OpenWrt and for satellite/cable receivers running Enigma2
-(OpenATV, OpenPLi, ...). They contain the static `rxmltv` program, an init script and a ready settings file; the service is **not**
-started or enabled by installing.
+The releases have packages for routers running OpenWrt and for satellite/cable receivers running Enigma2 (OpenATV, OpenPLi, ...):
 
-Pick the file whose architecture your device has. On the device: `opkg print-architecture` lists them (the last, highest number is
-the most specific). The file name is `rxmltv-<version>-openwrt-<architecture>.ipk` or `rxmltv-<version>-enigma2-<architecture>.ipk`:
+- **`.ipk`** (the format of **opkg**): OpenWrt up to 24.10, and Enigma2;
+- **`.apk`** (the format of **apk**): OpenWrt **25.12 and newer**, which replaced opkg with apk.
+
+They contain the static `rxmltv` program, an init script and a ready settings file; the service is **not** started or enabled by installing.
+
+Pick the file whose architecture your device has. On OpenWrt up to 24.10 and on Enigma2, `opkg print-architecture` lists them (the last,
+highest number is the most specific); on OpenWrt 25.12 and newer it is the contents of `/etc/apk/arch`. The file name is
+`rxmltv-<version>-openwrt-<architecture>.ipk` or `.apk`, or `rxmltv-<version>-enigma2-<architecture>.ipk`:
 
 | For | Architectures with a package |
 |---|---|
 | OpenWrt | `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a9_neon`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mipsel_74kc`, `riscv64_riscv64` |
 | Enigma2 | `mips32el`, `armv7ahf-neon`, `cortexa15hf-neon-vfpv4`, `cortexa9hf-neon`, `aarch64` |
 
-If yours is not there, ask; it takes one line to add a name if the CPU is one of those families. Not covered: big-endian MIPS
-(`mips_24kc`, most Atheros/ath79 routers), and OpenWrt 25.12 and newer, which use `apk` instead of opkg.
+(The `.apk` packages exist for the same OpenWrt architectures as the `.ipk`.) If yours is not there, ask; it takes one line to add a name if the CPU
+is one of those families. Not covered: big-endian MIPS (`mips_24kc`, most Atheros/ath79 routers).
 
 ```sh
 scp rxmltv-<version>-openwrt-mipsel_24kc.ipk root@router:/tmp/
 ssh root@router
-opkg install /tmp/rxmltv-<version>-openwrt-mipsel_24kc.ipk
+opkg install /tmp/rxmltv-<version>-openwrt-mipsel_24kc.ipk             # OpenWrt 25.12 and newer: see below
 vi /etc/rxmltv/.rxmltv/rxmltv.conf                         # groups, update time, port
 /etc/init.d/rxmltv enable && /etc/init.d/rxmltv start      # Enigma2: /etc/init.d/rxmltv start ; update-rc.d rxmltv defaults 99
 logread -e rxmltv                                          # Enigma2: tail -f /var/log/rxmltv.log
 ```
 
+- **OpenWrt 25.12 and newer** install the `.apk` instead. The package is not signed, so apk is told to accept it:
+  `apk add --allow-untrusted /tmp/rxmltv-<version>-openwrt-mipsel_24kc.apk` (everything after that is the same: edit the settings,
+  `/etc/init.d/rxmltv enable && /etc/init.d/rxmltv start`, `logread -e rxmltv`). It is built in the classic apk package format, which
+  apk 3 reads; `apk del rxmltv` removes it.
 - **The settings** are `/etc/rxmltv/.rxmltv/rxmltv.conf` (the init script sets `HOME=/etc/rxmltv`); opkg keeps your edits when you upgrade.
   The guide and the cache are written to `/tmp` (memory), which saves the flash and starts empty after a reboot (the service updates
   again at start). To keep them, mount a USB stick or disk and point `output` and `cache_dir` at it.
