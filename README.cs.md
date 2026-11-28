@@ -71,6 +71,7 @@ rxmltv [volby]
 | `--cache-dir <složka>` | Složka mezipaměti (výchozí `~/.rxmltv/cache`; úvodní `~` je domovská složka) |
 | `--lang <en\|cs\|sk>` | Jazyk rozhraní (výchozí: podle `LC_ALL` / `LANG`, jinak angličtina) |
 | `--service` | Běh jako služba bez terminálového rozhraní: aktualizuje v časech z `update_times`, posílá oznámení přes Apprise a sdílí přes HTTP, je-li zapnuto `service_serve` (viz níže a `docs/SERVICE.md`) |
+| `--import <zdroj>` | Sloučí do programu další soubor XMLTV; lze opakovat (viz „Import dalších souborů XMLTV“) |
 | `--serve` | Po aktualizaci sdílet výstupní soubor přes HTTP, dokud nestisknete Ctrl+C (viz níže) |
 | `--no-update` | S `--serve`: neaktualizovat, jen sdílet existující soubor |
 | `--port <n>` | Port serveru HTTP (výchozí 8080) |
@@ -196,17 +197,17 @@ Sedm karet (`1`-`7` nebo F1-F7; `?` ukáže všechny klávesy; `q` ukončí):
     pamatuje v `rxmltv.order` vedle souboru nastavení (smažte ho, chcete-li se vrátit k pořadí ze souboru).
 - **Oblíbené**: oblíbené pořady (uložené v `rxmltv.favorites`) s jejich nejbližším vysíláním z načteného programu.
   `Enter` ukáže nejbližší vysílání v programu, `a` přidá název ručně, `d` jeden odebere.
+- **Oznámení**: seznam pořadů, které vám dají vědět, i s jejich volbami (viz níže).
+- **Aktualizace**: spustí aktualizaci (pak příkaz a nahrání, jsou-li nastaveny) s ukazatelem průběhu, čítači souborů a záznamem;
+  `x` ji zruší. Po dokončení se program znovu načte.
+- **Nahrání**: odešle výstupní soubor na server hned, s ukazatelem průběhu a záznamem; `x` zruší.
+- **Sdílení**: spouští a zastavuje server HTTP, který sdílí výstupní soubor (viz níže).
 - **Nastavení**: volby aktualizace jako nabídka: dny, výstupní soubor, složka mezipaměti, souběžná stahování, přepínače,
   výběr skupin stanic a výběr jednotlivých stanic (s případným vlastním XMLTV id, jako
   `--channels id=noveid`; `R` znovu stáhne seznam stanic), volby zobrazení (štítky, barva oblíbených,
   editor barev teček žánrů: klíčové slovo a barva, vyhrává první shoda, a vypisuje žánry nalezené v programu),
   příkaz spouštěný po aktualizaci a nastavení nahrávání. `s` uloží nastavení. Panel dole
   ukazuje stejné nastavení jako příkazovou řádku a jako `rxmltv --config <soubor>`.
-- **Aktualizace**: spustí aktualizaci (pak příkaz a nahrání, jsou-li nastaveny) s ukazatelem průběhu, čítači souborů a záznamem;
-  `x` ji zruší. Po dokončení se program znovu načte.
-- **Nahrání**: odešle výstupní soubor na server hned, s ukazatelem průběhu a záznamem; `x` zruší.
-- **Sdílení**: spouští a zastavuje server HTTP, který sdílí výstupní soubor (viz níže).
-- **Oznámení**: seznam pořadů, které vám dají vědět, i s jejich volbami (viz níže).
 
 Aktualizaci z cronu s uloženým nastavením spustíte bez terminálového rozhraní:
 
@@ -242,7 +243,7 @@ adresy a záznam požadavků a `s` sdílení spouští a zastavuje. Změněný p
 #### Oznámení
 
 Pořad vám může dát vědět před začátkem. Stiskněte `b` u pořadu v programu (nebo přidejte název na kartě
-**Oznámení**, `7`) a rxmltv vás upozorní `notify_minutes` (výchozí 5) minut před začátkem:
+**Oznámení**, `3`) a rxmltv vás upozorní `notify_minutes` (výchozí 5) minut před začátkem:
 
 - jako **vyskakovací okno** v terminálovém rozhraní (zavře se klávesou Enter), případně se **zvukem** (pípnutí terminálu);
 - a/nebo přes [Apprise](https://appriseit.com/), které dosáhne na Telegram, e-mail, Discord, Pushover, ntfy a asi sto dalších
@@ -266,6 +267,16 @@ Seznam se ukládá do `~/.rxmltv/rxmltv.notifications`, co už bylo oznámeno, d
 
 Oznámení přes Apprise fungují i při běhu rxmltv jako služby, bez přihlášeného uživatele (níže). Pokud běží terminálové
 rozhraní i služba, oznámí pořad ten, kdo si ho všimne první; rozhraní přesto ukáže své okno.
+
+#### Obrázky v terminálu
+
+V terminálu, který umí **grafický protokol Kitty** (kitty, Ghostty) nebo **vložené obrázky iTerm2** (iTerm2, WezTerm),
+ukáže program **loga stanic** před jejich názvy a **obrázek pořadu** (pokud ho program má) v pravém horním rohu podrobností.
+Berou se z prvků `<icon>` souboru XMLTV (rxmltv je zapisuje), stahují se na pozadí pomocí curl a ukládají do `<cache>/images`.
+Terminál se pozná z jeho prostředí (Nastavení > Grafika v terminálu: `auto`, `kitty`, `iterm2` nebo `off`; nastavení ukazuje,
+co našlo `auto`); uvnitř tmux nebo screen a v terminálech bez grafiky se nic nemění. Loga a obrázky lze vypnout zvlášť
+(Nastavení > Loga stanic, Obrázky pořadů; `show_logos`, `show_pictures`). V mřížce se obrázky nezobrazují a Sixel
+není podporován.
 
 #### Běh jako služba
 
@@ -307,6 +318,28 @@ jak jsou. Překlady vypnete pomocí `--no-english-genres` / `--no-slovak-genres`
 počáteční písmena zůstanou). Program ukazuje každý žánr v jazyce rozhraní (viz Jazyk výše) a pravidla teček žánrů
 se shodují s kterýmkoli jazykem, takže jako klíčová slova fungují `action`, `akční` i `akčný`.
 
+#### Import dalších souborů XMLTV
+
+`--import <zdroj>` (lze opakovat), řádky `import = <zdroj>` v souboru nastavení, nebo **Nastavení > Importovat XMLTV zdroje**
+sloučí další soubory XMLTV do programu, který rxmltv zapisuje. Zdroj je adresa, soubor prostý nebo komprimovaný gzipem
+(`.gz` se rozbalí bez ohledu na název):
+
+| Adresa | Čte se pomocí |
+|---|---|
+| `http://`, `https://`, `dav://`, `davs://` (WebDAV = http/https) | curl |
+| `ftp://`, `ftps://`, `sftp://`, `smb://` | curl (klíč pro `sftp`: `key=/cesta/klic`) |
+| `nfs://host/export/soubor.xml` | `nfs-cat` z `libnfs-utils` |
+| `file:///cesta/soubor.xml` nebo obyčejná cesta | přímo |
+
+Za adresou mohou být slova `key=CESTA` (klíč SSH pro sftp) a `insecure` (vynechá kontrolu certifikátu a klíče serveru).
+Jméno a heslo patří do adresy, `ftp://jmeno:heslo@host/epg.xml`; ve zprávách jsou skryté a soubor nastavení, který heslo
+obsahuje, dostane režim 600.
+
+Jak se výsledek skládá: stanice, kterou program už má (stejné XMLTV id), si nechá své pořady a import přidá jen dny, které
+nepokrývají (import s více dny tak program prodlouží); nová stanice se přidá se všemi pořady; stejný pořad ze dvou zdrojů se
+zapíše jednou. Zdroj, který nejde přečíst, se přeskočí se zprávou a návratový kód je 3; program se přesto zapíše.
+V terminálovém rozhraní editor zdroj vyzkouší (`t`) a ukáže, kolik stanic a pořadů obsahuje.
+
 #### Po aktualizaci: příkaz a nahrání
 
 Obojí funguje z terminálového rozhraní i z příkazové řádky (`--post-command`, `--upload` nebo soubor nastavení).
@@ -316,7 +349,7 @@ Pokud selže cokoli z toho, program je přesto zapsán a návratový kód je 3.
 - **Příkaz**: spouští ho shell (`sh -c`, ve Windows `cmd /C`). `{file}` v něm se změní na cestu k výstupnímu
   souboru (v uvozovkách), která je také v proměnné prostředí `RXMLTV_OUTPUT`. Co příkaz vypíše, jde do záznamu.
   Příklad: `--post-command 'xmltv-tool --in {file} --out /srv/epg/final.xml'`.
-- **Nahrání**: FTP, FTPS (FTP s TLS), SFTP (SSH) a WebDAV (`webdav` = http, `webdavs` = https), s uživatelským
+- **Nahrání**: FTP, FTPS (FTP s TLS), SFTP (SSH), WebDAV (`webdav` = http, `webdavs` = https), SMB (sdílená složka Windows) a NFS, s uživatelským
   jménem, heslem, portem, složkou, názvem souboru na serveru a pro SFTP souborem s klíčem SSH (vybírá se
   prohlížečem souborů v rozhraní) a jeho heslem. Přenos provádí program **`curl`**, který musí být nainstalován
   (Windows 10+ ho má). Díky tomu rxmltv neobsahuje žádný kód pro TLS ani SSH. Tajné údaje se předávají programu curl
@@ -325,12 +358,15 @@ Pokud selže cokoli z toho, program je přesto zapsán a návratový kód je 3.
     ho prázdné a nastavte `RXMLTV_UPLOAD_PASSWORD`, aby zůstalo mimo soubor.
   - Složka s úvodním `/` je absolutní cesta (FTP, SFTP); jinak je relativní ke složce po přihlášení.
     Složky FTP a SFTP se vytvářejí, pokud chybějí; složky WebDAV musí existovat.
+  - **SMB** jde přes curl (musí být sestavený s podporou SMB, což bývá): první část složky je sdílená složka,
+    `media/guides` je složka `guides` ve sdílení `media`. **NFS** potřebuje `nfs-cp` z `libnfs-utils`: složka je
+    exportovaná složka a pak složky v ní (`/export/epg`); NFS nemá heslo. Ani jedno chybějící složky nevytváří.
   - „Přeskočit kontrolu certifikátu“ vypne ověřování certifikátu TLS (FTPS, https) a kontrolu hostitelského klíče SSH (SFTP).
     Bez něj musí být server SFTP ve vašem `known_hosts` (jednou se k němu připojte přes `ssh` nebo `sftp`, aby se přidal).
 
 Soubor nastavení je prostý text, jeden `klíč = hodnota` na řádek: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, opakované `channel`, volby ano/ne `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` nebo `sk`), volby zobrazení `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, opakované `import`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` nebo `sk`), volby zobrazení `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` nebo `grid`), `favorite_color`, opakované `genre_color = klíčové slovo = barva`, a `post_command` a
 nastavení `upload_*` (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).
@@ -351,8 +387,14 @@ název malými písmeny v ASCII. Názvy skupin se porovnávají bez ohledu na ve
 | 0 | Úspěch |
 | 1 | Seznam stanic se nepodařilo načíst, žádná stanice nevyhověla, nebo závažná chyba |
 | 2 | Chybná příkazová řádka |
-| 3 | Program byl zapsán, ale příkaz po aktualizaci nebo nahrání selhalo |
+| 3 | Program byl zapsán, ale selhal import, příkaz po aktualizaci nebo nahrání |
 | 130 | Zrušeno (Ctrl+C / SIGTERM). Dočasné soubory se odstraní |
+
+### Manuálové stránky a webová stránka
+
+`man rxmltv` a `man rxmltv.conf` (balíčky `.deb` a `.rpm` je instalují; zdroje jsou v `man/`, archivy vydání je mají ve složce
+`man`). Webovou stránku s dokumentací a manuálovými stránkami jako HTML sestavuje `.github/workflows/pages.yml` ze `site/`:
+GitHub Pages stačí jednou zapnout se zdrojem „GitHub Actions“.
 
 ## Jak to funguje
 

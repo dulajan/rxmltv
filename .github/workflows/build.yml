@@ -152,11 +152,17 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mkdir dist
+          # the man pages, compressed the way man expects them (also packaged into the .deb and .rpm)
+          mkdir -p build/man
+          gzip -9 -n -c man/rxmltv.1 > build/man/rxmltv.1.gz
+          gzip -9 -n -c man/rxmltv.conf.5 > build/man/rxmltv.conf.5.gz
           for folder in artifacts/rxmltv-*; do
             rid="${folder#artifacts/rxmltv-}"
             dir="rxmltv-$TAG-$rid"
             mkdir "$dir"
             cp "$folder"/rxmltv* "$dir/"
+            mkdir "$dir/man"
+            cp man/rxmltv.1 man/rxmltv.conf.5 "$dir/man/"
             if [[ "$rid" == win-* ]]; then
               zip -qr "dist/$dir.zip" "$dir"
             else

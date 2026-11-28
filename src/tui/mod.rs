@@ -5,6 +5,8 @@ mod favorites_tab;
 mod files;
 mod genres;
 mod guide_tab;
+mod images;
+mod imports;
 mod input;
 mod notifications_tab;
 mod picker;
@@ -24,7 +26,7 @@ use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, Ke
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph, Tabs, Wrap};
+use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 use tokio::runtime::Handle;
 
@@ -54,11 +56,11 @@ impl Tab {
         match self {
             Tab::Guide => 0,
             Tab::Favorites => 1,
-            Tab::Settings => 2,
+            Tab::Notifications => 2,
             Tab::Update => 3,
             Tab::Upload => 4,
             Tab::Share => 5,
-            Tab::Notifications => 6,
+            Tab::Settings => 6,
         }
     }
 }
@@ -101,6 +103,25 @@ pub enum Action {
 }
 
 // ---------- small helpers shared by the tabs ----------
+
+/// The width of the "rxmltv" label at the left of the tab bar.
+const TITLE_WIDTH: u16 = 8;
+
+/// Which tabs go on which row when each tab is `widths[i]` wide (a space between tabs) and a row is `available` wide.
+fn layout_tabs(widths: &[usize], available: usize) -> Vec<Vec<usize>> {
+    let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+    let mut used = 0;
+    for (i, &width) in widths.iter().enumerate() {
+        let needed = width + 1;
+        if used > 0 && used + needed > available {
+            rows.push(Vec::new());
+            used = 0;
+        }
+        rows.last_mut().expect("there is always a row").push(i);
+        used += needed;
+    }
+    rows
+}
 
 /// A rectangle of the given size in the middle of `area` (smaller if `area` is).
 pub(super) fn centered(area: Rect, width: u16, height: u16) -> Rect {
@@ -201,6 +222,8 @@ struct App {
     handle: Handle,
     tab: Tab,
     guide: GuideTab,
+    /// Channel logos and programme pictures, for terminals that can show them.
+    images: images::ImageLayer,
     favorites: Favorites,
     favorites_tab: FavoritesTab,
     settings: SettingsTab,
@@ -257,6 +280,7 @@ impl App {
             Some(path) => PathBuf::from(path),
             None => config::default_path(),
         };
+        let images = images::ImageLayer::new();
         let mut guide = GuideTab::new(PathBuf::from(&opts.output), config_path.with_extension("order"));
         guide.set_grid(opts.ui.grid_layout);
         let favorites = Favorites::load(config_path.with_extension("favorites"));
@@ -267,6 +291,7 @@ impl App {
             handle,
             tab: Tab::Guide,
             guide,
+            images,
             favorites,
             favorites_tab: FavoritesTab::new(),
             settings: SettingsTab::new(),
@@ -313,6 +338,7 @@ impl App {
             self.settings.tick();
 
             terminal.draw(|f| self.draw(f))?;
+            self.images.present(terminal.backend_mut())?;
 
             if event::poll(Duration::from_millis(100))? {
                 if let Event::Key(key) = event::read()? {
@@ -322,6 +348,7 @@ impl App {
                 }
             }
         }
+        self.images.finish(terminal.backend_mut())?; // take the pictures off the screen
         Ok(())
     }
 
@@ -498,7 +525,7 @@ impl App {
                     return;
                 }
                 KeyCode::Char('3') | KeyCode::F(3) => {
-                    self.goto(Tab::Settings);
+                    self.goto(Tab::Notifications);
                     return;
                 }
                 KeyCode::Char('4') | KeyCode::F(4) => {
@@ -514,7 +541,7 @@ impl App {
                     return;
                 }
                 KeyCode::Char('7') | KeyCode::F(7) => {
-                    self.goto(Tab::Notifications);
+                    self.goto(Tab::Settings);
                     return;
                 }
                 _ => {}
@@ -687,30 +714,47 @@ impl App {
 
     fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        let [header, body, footer] =
-            Layout::vertical([Constraint::Length(1), Constraint::Min(3), Constraint::Length(1)]).areas(area);
-
-        let [title_area, tabs_area] = Layout::horizontal([Constraint::Length(8), Constraint::Min(10)]).areas(header);
+        self.images.begin_frame();
+        self.images.configure(&self.opts.ui.graphics, &crate::util::expand_home(&self.opts.cache_dir));
         let tab_titles = [
             format!("1 {}", t!("Guide")),
             format!("2 {}", t!("Favorites")),
-            format!("3 {}", t!("Settings")),
+            format!("3 {}", t!("Notifications")),
             format!("4 {}", t!("Update")),
             format!("5 {}", t!("Upload")),
             format!("6 {}", t!("Share")),
-            format!("7 {}", t!("Notifications")),
+            format!("7 {}", t!("Settings")),
         ];
+
+        // the tabs go on as many rows as the width needs, so none of them is cut off
+        let widths: Vec<usize> = tab_titles.iter().map(|t| t.chars().count() + 2).collect();
+        let tab_rows = layout_tabs(&widths, (area.width as usize).saturating_sub(TITLE_WIDTH as usize));
+        let header_height = (tab_rows.len() as u16).clamp(1, 4);
+
+        let [header, body, footer] =
+            Layout::vertical([Constraint::Length(header_height), Constraint::Min(3), Constraint::Length(1)])
+                .areas(area);
+        let [title_area, tabs_area] =
+            Layout::horizontal([Constraint::Length(TITLE_WIDTH), Constraint::Min(10)]).areas(header);
+
         f.render_widget(
             Paragraph::new(Span::styled(" rxmltv ", Style::new().add_modifier(Modifier::BOLD))),
             title_area,
         );
-        f.render_widget(
-            Tabs::new(tab_titles)
-                .select(self.tab.index())
-                .highlight_style(Style::new().fg(Color::Black).bg(Color::Cyan))
-                .divider(" "),
-            tabs_area,
-        );
+        let selected = Style::new().fg(Color::Black).bg(Color::Cyan);
+        let lines: Vec<Line<'static>> = tab_rows
+            .iter()
+            .map(|row| {
+                let mut spans: Vec<Span<'static>> = Vec::new();
+                for &i in row {
+                    let style = if i == self.tab.index() { selected } else { Style::new() };
+                    spans.push(Span::styled(format!(" {} ", tab_titles[i]), style));
+                    spans.push(Span::raw(" "));
+                }
+                Line::from(spans)
+            })
+            .collect();
+        f.render_widget(Paragraph::new(lines), tabs_area);
 
         match self.tab {
             Tab::Guide => {
@@ -718,7 +762,7 @@ impl App {
                     Some(g) => crate::notify::marked_airings(&self.notify.rules, g),
                     None => std::collections::HashSet::new(),
                 };
-                self.guide.draw(f, body, &self.favorites, &marks, &self.opts.ui)
+                self.guide.draw(f, body, &self.favorites, &marks, &self.opts.ui, &mut self.images)
             }
             Tab::Favorites => {
                 self.favorites_tab.draw(f, body, &self.favorites, self.guide.guide(), &self.opts.ui)
@@ -747,6 +791,11 @@ impl App {
 
         if self.help {
             draw_help(f, area);
+        }
+
+        // pictures would cover a popup, the question or the help
+        if self.help || self.confirm.is_some() || !self.popups.is_empty() {
+            self.images.suppress();
         }
     }
 
@@ -841,7 +890,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
 
     let lines = vec![
         heading(t!("Everywhere")),
-        key("1-7 / F1-F7", t!("Guide, Favorites, Settings, Update, Upload, Share, Notifications")),
+        key("1-7 / F1-F7", t!("Guide, Favorites, Notifications, Update, Upload, Share, Settings")),
         key("?", t!("this help")),
         key("q", t!("quit (Ctrl+C quits at once)")),
         Line::raw(""),
@@ -917,6 +966,24 @@ mod tests {
         assert_eq!((r.x, r.y, r.width, r.height), (0, 0, 40, 10));
         let r = centered(area, 20, 4);
         assert_eq!((r.x, r.y, r.width, r.height), (10, 3, 20, 4));
+    }
+
+    #[test]
+    fn tabs_wrap_onto_more_rows_when_the_terminal_is_narrow() {
+        let widths = [9, 13, 17, 10, 10, 9, 12]; // a title and two spaces each
+        // wide enough: one row
+        assert_eq!(layout_tabs(&widths, 200), vec![vec![0, 1, 2, 3, 4, 5, 6]]);
+        // narrower: the tabs that no longer fit go on the next row, in order, none lost
+        let rows = layout_tabs(&widths, 50);
+        assert!(rows.len() > 1);
+        assert_eq!(rows.concat(), vec![0, 1, 2, 3, 4, 5, 6]);
+        for row in &rows {
+            let used: usize = row.iter().map(|&i| widths[i] + 1).sum();
+            assert!(used <= 50, "{row:?} needs {used}");
+        }
+        // a tab wider than the screen still gets its own row
+        assert_eq!(layout_tabs(&[40, 5], 20), vec![vec![0], vec![1]]);
+        assert_eq!(layout_tabs(&[], 20), vec![Vec::<usize>::new()]);
     }
 
     #[test]

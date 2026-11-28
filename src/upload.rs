@@ -21,10 +21,22 @@ pub enum Protocol {
     Sftp,
     WebDav,
     WebDavs,
+    /// A Windows (Samba) share: smb://host/share/folder/file, through curl.
+    Smb,
+    /// An NFS export: nfs://host/export/folder/file, through `nfs-cp` (libnfs-utils).
+    Nfs,
 }
 
 impl Protocol {
-    pub const ALL: [Protocol; 5] = [Protocol::Ftp, Protocol::Ftps, Protocol::Sftp, Protocol::WebDav, Protocol::WebDavs];
+    pub const ALL: [Protocol; 7] = [
+        Protocol::Ftp,
+        Protocol::Ftps,
+        Protocol::Sftp,
+        Protocol::WebDav,
+        Protocol::WebDavs,
+        Protocol::Smb,
+        Protocol::Nfs,
+    ];
 
     /// The name used in the settings file.
     pub fn name(self) -> &'static str {
@@ -34,6 +46,8 @@ impl Protocol {
             Protocol::Sftp => "sftp",
             Protocol::WebDav => "webdav",
             Protocol::WebDavs => "webdavs",
+            Protocol::Smb => "smb",
+            Protocol::Nfs => "nfs",
         }
     }
 
@@ -49,6 +63,8 @@ impl Protocol {
             Protocol::Sftp => t!("SFTP (over SSH)"),
             Protocol::WebDav => "WebDAV (http)",
             Protocol::WebDavs => "WebDAV (https)",
+            Protocol::Smb => t!("SMB (Windows share)"),
+            Protocol::Nfs => "NFS",
         }
     }
 
@@ -58,6 +74,8 @@ impl Protocol {
             Protocol::Sftp => 22,
             Protocol::WebDav => 80,
             Protocol::WebDavs => 443,
+            Protocol::Smb => 445,
+            Protocol::Nfs => 2049,
         }
     }
 
@@ -74,6 +92,8 @@ impl Protocol {
             Protocol::Sftp => "sftp",
             Protocol::WebDav => "http",
             Protocol::WebDavs => "https",
+            Protocol::Smb => "smb",
+            Protocol::Nfs => "nfs",
         }
     }
 }
@@ -133,7 +153,7 @@ fn encode_segment(text: &str) -> String {
 }
 
 /// A value for curl's config file: in quotes, with backslash and quote escaped.
-fn cfg_quote(text: &str) -> String {
+pub(crate) fn cfg_quote(text: &str) -> String {
     let clean: String = text.chars().filter(|c| !c.is_control()).collect();
     format!("\"{}\"", clean.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -224,7 +244,7 @@ impl UploadOptions {
                     }
                 }
             }
-            Protocol::WebDav | Protocol::WebDavs => {}
+            Protocol::WebDav | Protocol::WebDavs | Protocol::Smb | Protocol::Nfs => {}
         }
         if self.insecure {
             c.push_str("insecure\n");
@@ -273,6 +293,10 @@ pub async fn upload(o: &UploadOptions, file: &Path, mut on_event: impl FnMut(Eve
         size = human_size(size),
         url = url
     )));
+
+    if o.protocol == Protocol::Nfs {
+        return upload_nfs(file, &url, &mut on_event).await;
+    }
 
     let mut child = Command::new("curl")
         .args(["-q", "-K", "-"])
@@ -325,6 +349,35 @@ pub async fn upload(o: &UploadOptions, file: &Path, mut on_event: impl FnMut(Eve
         message.push_str(t!(" Add the server to your known hosts, or switch on \"Skip certificate check\"."));
     }
     Err(message)
+}
+
+/// Copies the file to an NFS export with `nfs-cp` (from libnfs-utils); that program shows no progress.
+async fn upload_nfs(file: &Path, url: &str, on_event: &mut impl FnMut(Event)) -> Result<(), String> {
+    let child = Command::new("nfs-cp")
+        .arg(file)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                t!("The nfs-cp program was not found. Install it (libnfs-utils) to upload over NFS.").to_string()
+            } else {
+                t!("Cannot start nfs-cp: {error}", error = e)
+            }
+        })?;
+
+    let output = child.wait_with_output().await.map_err(|e| t!("Cannot wait for nfs-cp: {error}", error = e))?;
+    if output.status.success() {
+        on_event(Event::Progress(100.0));
+        on_event(Event::Log(t!("Upload finished.").to_string()));
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+    Err(if last.is_empty() { t!("nfs-cp stopped with {status}.", status = output.status) } else { last })
 }
 
 /// Runs `command` through the shell. `{file}` in it becomes the (quoted) path of the output file, which is
@@ -400,6 +453,21 @@ mod tests {
     }
 
     #[test]
+    fn urls_for_smb_and_nfs() {
+        let mut o = options(Protocol::Smb);
+        o.folder = "media/guides".to_string(); // the first part is the share
+        assert_eq!(o.remote_url("epg.xml.gz").unwrap(), "smb://example.com/media/guides/epg.xml.gz");
+        o.port = Some(4450);
+        assert_eq!(o.remote_url("epg.xml.gz").unwrap(), "smb://example.com:4450/media/guides/epg.xml.gz");
+
+        let mut o = options(Protocol::Nfs);
+        o.folder = "/export/epg".to_string(); // the exported folder, then the folders in it
+        assert_eq!(o.remote_url("epg.xml").unwrap(), "nfs://example.com/export/epg/epg.xml");
+        assert_eq!(Protocol::parse("SMB"), Some(Protocol::Smb));
+        assert_eq!(Protocol::Nfs.default_port(), 2049);
+    }
+
+    #[test]
     fn ipv6_and_missing_host() {
         let mut o = options(Protocol::Ftp);
         o.host = "::1".to_string();
@@ -458,7 +526,8 @@ mod tests {
     #[test]
     fn protocols_cycle() {
         assert_eq!(Protocol::Ftp.step(1), Protocol::Ftps);
-        assert_eq!(Protocol::Ftp.step(-1), Protocol::WebDavs);
+        assert_eq!(Protocol::Ftp.step(-1), Protocol::Nfs);
+        assert_eq!(Protocol::WebDavs.step(1), Protocol::Smb);
         assert_eq!(Protocol::parse(" SFTP "), Some(Protocol::Sftp));
         assert_eq!(Protocol::parse("scp"), None);
     }

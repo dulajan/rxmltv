@@ -81,6 +81,11 @@ pub struct UiOptions {
     pub show_country: bool,
     /// The colour of the dot before the time of a programme that has a notification.
     pub notify_color: String,
+    /// Terminal graphics for pictures: "auto", "kitty", "iterm2" or "off".
+    pub graphics: String,
+    /// Show channel logos before the channel names, and pictures with the programme details (when the terminal can).
+    pub show_logos: bool,
+    pub show_pictures: bool,
     /// When prime time starts, in minutes since midnight (20:00 = 1200).
     pub primetime: u32,
     /// Highlight the programme that is on at prime time in the Guide.
@@ -101,6 +106,9 @@ impl Default for UiOptions {
             favorite_color: "orange".to_string(),
             show_country: true,
             notify_color: "lightcyan".to_string(),
+            graphics: "auto".to_string(),
+            show_logos: true,
+            show_pictures: true,
             primetime: 20 * 60,
             highlight_primetime: true,
             grid_layout: false,
@@ -226,6 +234,15 @@ pub fn parse(text: &str) -> Result<Options, String> {
             "show_quality" => o.ui.show_quality = flag("show_quality")?,
             "show_new" => o.ui.show_new = flag("show_new")?,
             "show_country" => o.ui.show_country = flag("show_country")?,
+            "show_logos" => o.ui.show_logos = flag("show_logos")?,
+            "show_pictures" => o.ui.show_pictures = flag("show_pictures")?,
+            "graphics" => {
+                let value = value.to_ascii_lowercase();
+                if !["auto", "kitty", "iterm2", "off"].contains(&value.as_str()) {
+                    return Err(at(number, "graphics must be auto, kitty, iterm2 or off.".to_string()));
+                }
+                o.ui.graphics = value;
+            }
             "highlight_primetime" => o.ui.highlight_primetime = flag("highlight_primetime")?,
             "primetime" => {
                 o.ui.primetime = parse_clock(value)
@@ -311,11 +328,12 @@ pub fn parse(text: &str) -> Result<Options, String> {
                 }
                 o.ui.genre_colors.push(GenreColor { keyword: keyword.to_string(), color: color.to_string() });
             }
+            "import" => o.imports.push(crate::import::ImportSource::parse(value).map_err(|m| at(number, m))?),
             "post_command" => o.post_command = value.to_string(),
             "upload_after_update" => o.upload.enabled = flag("upload_after_update")?,
             "upload_protocol" => {
                 o.upload.protocol = Protocol::parse(value)
-                    .ok_or_else(|| at(number, "upload_protocol must be ftp, ftps, sftp, webdav or webdavs.".to_string()))?;
+                    .ok_or_else(|| at(number, "upload_protocol must be ftp, ftps, sftp, webdav, webdavs, smb or nfs.".to_string()))?;
             }
             "upload_host" => o.upload.host = value.to_string(),
             "upload_port" => {
@@ -394,6 +412,9 @@ pub fn to_text(o: &Options) -> String {
     let _ = writeln!(s, "show_quality = {}", o.ui.show_quality);
     let _ = writeln!(s, "show_new = {}", o.ui.show_new);
     let _ = writeln!(s, "show_country = {}", o.ui.show_country);
+    let _ = writeln!(s, "graphics = {}", o.ui.graphics);
+    let _ = writeln!(s, "show_logos = {}", o.ui.show_logos);
+    let _ = writeln!(s, "show_pictures = {}", o.ui.show_pictures);
     let _ = writeln!(s, "primetime = {}", format_clock(o.ui.primetime));
     let _ = writeln!(s, "highlight_primetime = {}", o.ui.highlight_primetime);
     let _ = writeln!(s, "show_rerun = {}", o.ui.show_rerun);
@@ -407,6 +428,9 @@ pub fn to_text(o: &Options) -> String {
     }
 
     let _ = writeln!(s, "\n# After an update. {{file}} in the command is the output file.");
+    for source in &o.imports {
+        let _ = writeln!(s, "import = {}", source.to_line());
+    }
     let _ = writeln!(s, "post_command = {}", o.post_command);
     let _ = writeln!(s, "\n# Upload (needs curl). Leave upload_password empty to use $RXMLTV_UPLOAD_PASSWORD.");
     let _ = writeln!(s, "upload_after_update = {}", o.upload.enabled);
@@ -431,7 +455,11 @@ pub fn save(path: &Path, o: &Options) -> io::Result<()> {
     let tmp = with_suffix(path, ".tmp");
     fs::write(&tmp, to_text(o))?;
     #[cfg(unix)]
-    if !o.upload.password.is_empty() || !o.upload.key_passphrase.is_empty() || !o.apprise_urls.is_empty() {
+    if !o.upload.password.is_empty()
+        || !o.upload.key_passphrase.is_empty()
+        || !o.apprise_urls.is_empty()
+        || o.imports.iter().any(|s| s.has_credentials())
+    {
         // the file holds a password: only its owner may read it
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
@@ -496,6 +524,9 @@ pub fn command_line(o: &Options) -> String {
     }
     if o.upload.enabled {
         parts.push("--upload".to_string());
+    }
+    for source in &o.imports {
+        parts.push(format!("--import {}", quote(&source.to_line())));
     }
     if !o.post_command.trim().is_empty() {
         parts.push(format!("--post-command {}", quote(o.post_command.trim())));
@@ -673,6 +704,30 @@ mod tests {
         assert!(o.service_serve && o.notify_apprise);
         assert_eq!(o.groups, Some(vec!["cz".to_string(), "sk".to_string()]));
         assert_eq!(o.serve_port, 8080);
+    }
+
+    #[test]
+    fn picture_settings_are_saved() {
+        let mut o = Options::default();
+        assert_eq!((o.ui.graphics.as_str(), o.ui.show_logos, o.ui.show_pictures), ("auto", true, true));
+        o.ui.graphics = "kitty".to_string();
+        o.ui.show_logos = false;
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!((back.ui.graphics.as_str(), back.ui.show_logos, back.ui.show_pictures), ("kitty", false, true));
+        assert!(parse("graphics = sixel").is_err());
+    }
+
+    #[test]
+    fn import_sources_are_saved() {
+        let mut o = Options::default();
+        o.imports = vec![
+            crate::import::ImportSource::parse("https://example.com/epg.xml.gz").unwrap(),
+            crate::import::ImportSource::parse("sftp://me@host/epg.xml key=/home/me/.ssh/id_ed25519 insecure").unwrap(),
+        ];
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!(back.imports, o.imports);
+        assert!(command_line(&o).contains("--import https://example.com/epg.xml.gz"));
+        assert!(parse("import = gopher://x/y").unwrap_err().contains("line 1"));
     }
 
     #[test]

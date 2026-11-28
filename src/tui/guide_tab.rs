@@ -17,6 +17,7 @@ use crate::groups::normalize;
 use crate::config::UiOptions;
 use crate::guide::{self, Guide, GuideChannel, GuideProgramme};
 use std::collections::HashSet;
+use super::images::{ImageLayer, Lookup};
 use crate::notify::{Repeat, Scope};
 use crate::store::{self, title_key, Favorites};
 use crate::t;
@@ -835,7 +836,19 @@ impl GuideTab {
 
     // ---------- drawing ----------
 
-    pub fn draw(&mut self, f: &mut Frame, area: Rect, favs: &Favorites, marks: &HashSet<(usize, i64)>, ui: &UiOptions) {
+    pub fn draw(
+        &mut self,
+        f: &mut Frame,
+        area: Rect,
+        favs: &Favorites,
+        marks: &HashSet<(usize, i64)>,
+        ui: &UiOptions,
+        images: &mut ImageLayer,
+    ) {
+        // a search or a notification dialog is drawn over the screen: pictures would cover it
+        if !matches!(self.mode, Mode::Normal | Mode::Filter(_)) {
+            images.suppress();
+        }
         self.primetime = ui.primetime;
         self.highlight_primetime = ui.highlight_primetime;
         if self.loading {
@@ -867,7 +880,7 @@ impl GuideTab {
                 Layout::vertical([Constraint::Length(3), Constraint::Percentage(62), Constraint::Min(6)]).areas(area);
             self.draw_header(f, head);
             self.draw_grid(f, grid, favs, marks, ui);
-            self.draw_details(f, details);
+            self.draw_details(f, details, ui, images);
 
             if let (Mode::Filter(input), true) = (&self.mode, grid.height >= 3) {
                 let popup = centered(grid, grid.width.min(50), 3);
@@ -892,10 +905,10 @@ impl GuideTab {
         let [head, programmes, details] =
             Layout::vertical([Constraint::Length(3), Constraint::Percentage(50), Constraint::Min(4)]).areas(right);
 
-        self.draw_channels(f, left, ui);
+        self.draw_channels(f, left, ui, images);
         self.draw_header(f, head);
         self.draw_programmes(f, programmes, favs, marks, ui);
-        self.draw_details(f, details);
+        self.draw_details(f, details, ui, images);
 
         if let (Mode::Search(search), Some(g)) = (&mut self.mode, &self.guide) {
             draw_search(f, area, search, g);
@@ -905,7 +918,7 @@ impl GuideTab {
         }
     }
 
-    fn draw_channels(&mut self, f: &mut Frame, area: Rect, ui: &UiOptions) {
+    fn draw_channels(&mut self, f: &mut Frame, area: Rect, ui: &UiOptions, images: &mut ImageLayer) {
         let (list_area, filter_area) = if matches!(self.mode, Mode::Filter(_)) {
             let [top, bottom] = Layout::vertical([Constraint::Min(3), Constraint::Length(3)]).areas(area);
             (top, Some(bottom))
@@ -914,7 +927,10 @@ impl GuideTab {
         };
 
         let code_width = if ui.show_country { 3 } else { 0 };
-        let width = list_area.width.saturating_sub(5 + code_width) as usize;
+        // room for the logo (3 columns and a space) before the name, when the terminal can show it
+        let logos = images.active() && ui.show_logos;
+        let logo_width = if logos { 4 } else { 0 };
+        let width = list_area.width.saturating_sub(5 + code_width + logo_width) as usize;
         let (items, total): (Vec<ListItem<'static>>, usize) = match &self.guide {
             Some(g) => (
                 self.visible
@@ -924,6 +940,9 @@ impl GuideTab {
                         let mut spans = Vec::new();
                         if ui.show_country {
                             spans.push(Span::styled(format!("{:<3}", channel.country), Style::new().fg(Color::Cyan)));
+                        }
+                        if logos {
+                            spans.push(Span::raw("    "));
                         }
                         spans.push(Span::raw(fit(&channel.name, width)));
                         ListItem::new(Line::from(spans))
@@ -947,6 +966,20 @@ impl GuideTab {
             .highlight_style(selected_style())
             .highlight_symbol("▸ ");
         f.render_stateful_widget(list, list_area, &mut self.channels);
+
+        // the logos go over the reserved cells of the rows that are in view
+        if let (true, Some(g)) = (logos, &self.guide) {
+            let offset = self.channels.offset();
+            let rows = list_area.height.saturating_sub(2) as usize;
+            for row in 0..rows {
+                let Some(&index) = self.visible.get(offset + row) else { break };
+                if let Some(Lookup::Ready(picture)) = g.channels[index].logo.as_deref().map(|url| images.lookup(url)) {
+                    // border (1) + the marker of the selected row (2) + the country code
+                    let x = list_area.x + 3 + code_width as u16;
+                    images.want_picture(picture, x, list_area.y + 1 + row as u16, 3, 1);
+                }
+            }
+        }
 
         if let (Some(filter_area), Mode::Filter(input)) = (filter_area, &self.mode) {
             let block = Block::bordered().title(format!(" {} ", t!("Filter"))).border_style(Style::new().fg(Color::Yellow));
@@ -1239,8 +1272,35 @@ impl GuideTab {
         }
     }
 
-    fn draw_details(&mut self, f: &mut Frame, area: Rect) {
+    fn draw_details(&mut self, f: &mut Frame, area: Rect, ui: &UiOptions, images: &mut ImageLayer) {
         let focused = self.focus == Focus::Details;
+
+        // a picture of the programme in the upper right corner, when the guide has one and the terminal can show it
+        let lookup = match self.selected_programme().and_then(|(_, p)| p.picture.clone()) {
+            Some(url) if ui.show_pictures && images.active() && area.width >= 60 && area.height >= 5 => {
+                Some(images.lookup(&url))
+            }
+            _ => None,
+        };
+        let has_picture = matches!(lookup, Some(Lookup::Ready(_)) | Some(Lookup::Pending));
+        let (area, picture_area) = if has_picture {
+            let [text, picture] = Layout::horizontal([Constraint::Min(20), Constraint::Length(24)]).areas(area);
+            (text, Some(picture))
+        } else {
+            (area, None)
+        };
+        if let Some(picture_area) = picture_area {
+            let block = Block::bordered().border_style(border_style(false));
+            let inner = block.inner(picture_area);
+            f.render_widget(block, picture_area);
+            match lookup {
+                Some(Lookup::Ready(picture)) => {
+                    images.want_picture(picture, inner.x, inner.y, inner.width, inner.height)
+                }
+                _ => f.render_widget(Paragraph::new(t!("Loading picture ...")), inner),
+            }
+        }
+
         let lines: Vec<Line<'static>> = match self.selected_programme() {
             Some((channel, programme)) => detail_lines(channel, programme),
             None => vec![Line::raw(t!("Select a programme."))],

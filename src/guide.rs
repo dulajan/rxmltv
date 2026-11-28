@@ -33,6 +33,8 @@ pub struct GuideChannel {
     pub country: String,
     /// Lower-case, diacritics removed: name and id, for the channel filter.
     pub search: String,
+    /// The address of the channel logo (`<icon src>`), if the guide has one.
+    pub logo: Option<String>,
     /// Sorted by start time.
     pub programmes: Vec<GuideProgramme>,
 }
@@ -59,6 +61,8 @@ pub struct GuideProgramme {
     pub search: String,
     /// Lower-case, diacritics removed: the categories joined, for the genre colours.
     pub genres: String,
+    /// The address of a picture for the programme (`<icon src>`), if the guide has one.
+    pub picture: Option<String>,
 }
 
 impl GuideProgramme {
@@ -193,7 +197,14 @@ pub fn parse(text: &str) -> Result<Guide, String> {
         let search = normalize(&format!("{name} {id}"));
         let country = country_code(&id);
         index.insert(id.clone(), channels.len());
-        channels.push(GuideChannel { id, name, country, search, programmes: Vec::new() });
+        let logo = node
+            .children()
+            .find(|c| is_el(c, "icon"))
+            .and_then(|c| c.attribute("src"))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        channels.push(GuideChannel { id, name, country, search, logo, programmes: Vec::new() });
     }
 
     let mut programme_count = 0usize;
@@ -256,6 +267,13 @@ fn programme_from(node: Node, start: DateTime<FixedOffset>) -> GuideProgramme {
         rerun: false,
         search,
         genres: String::new(),
+        picture: node
+            .children()
+            .find(|c| is_el(c, "icon"))
+            .and_then(|c| c.attribute("src"))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
     };
 
     let mut all_categories: Vec<(String, String)> = Vec::new();

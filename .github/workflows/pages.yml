@@ -1,0 +1,67 @@
+# The project web page (GitHub Pages): the landing page in site/, the documentation turned into web pages, and the
+# man pages as HTML. Turn it on once: Settings > Pages > Source: "GitHub Actions".
+name: pages
+
+on:
+  push:
+    branches: [main, master]
+    paths: ["site/**", "docs/**", "man/**", "README*.md", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pandoc groff
+
+      - name: Build the site
+        run: |
+          set -eu
+          out=_site
+          mkdir -p "$out/man" "$out/docs"
+          cp -r site/* "$out/"
+          cp docs/*.png "$out/docs/"
+
+          # Markdown to HTML with the same look as the landing page
+          page() { # markdown file, output file, title
+            pandoc "$1" --from gfm --to html5 --standalone --metadata title="$3" \
+              --template site/page.html -o "$2"
+          }
+          page README.md "$out/readme.html" "rxmltv"
+          page README.cs.md "$out/readme.cs.html" "rxmltv (česky)"
+          page README.sk.md "$out/readme.sk.html" "rxmltv (slovensky)"
+          page docs/SERVICE.md "$out/service.html" "Running rxmltv as a service"
+          # links between the pages
+          sed -i 's#docs/SERVICE.md#service.html#g; s#README\.cs\.md#readme.cs.html#g; s#README\.sk\.md#readme.sk.html#g' \
+            "$out"/readme*.html "$out/service.html"
+
+          # man pages as HTML
+          for page in rxmltv.1 rxmltv.conf.5; do
+            groff -mandoc -Thtml "man/$page" > "$out/man/$page.html"
+          done
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

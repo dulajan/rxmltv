@@ -12,6 +12,7 @@ use tokio::runtime::Handle;
 
 use super::files::{self, FilePicker};
 use super::genres::GenreEditor;
+use super::imports::ImportEditor;
 use super::input::Input;
 use super::picker::{Kind, Picker};
 use super::{centered, parse_color, selected_style, Action};
@@ -26,6 +27,7 @@ enum Item {
     Concurrency,
     Groups,
     Channels,
+    Imports,
     CleanCache,
     CompressCache,
     StripHdTv,
@@ -38,6 +40,9 @@ enum Item {
     SlovakGenres,
     GuideLayout,
     ShowCountry,
+    Graphics,
+    ShowLogos,
+    ShowPictures,
     ShowQuality,
     ShowNew,
     ShowRerun,
@@ -78,7 +83,7 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 57] = [
+const ITEMS: [Item; 61] = [
     Item::Language,
     Item::Days,
     Item::Output,
@@ -86,6 +91,7 @@ const ITEMS: [Item; 57] = [
     Item::Concurrency,
     Item::Groups,
     Item::Channels,
+    Item::Imports,
     Item::CleanCache,
     Item::CompressCache,
     Item::StripHdTv,
@@ -98,6 +104,9 @@ const ITEMS: [Item; 57] = [
     Item::SlovakGenres,
     Item::GuideLayout,
     Item::ShowCountry,
+    Item::Graphics,
+    Item::ShowLogos,
+    Item::ShowPictures,
     Item::ShowQuality,
     Item::ShowNew,
     Item::ShowRerun,
@@ -148,6 +157,7 @@ impl Item {
             Item::Concurrency => t!("Parallel downloads"),
             Item::Groups => t!("Channel groups"),
             Item::Channels => t!("Individual channels"),
+            Item::Imports => t!("Import XMLTV sources"),
             Item::CleanCache => t!("Clean the cache first"),
             Item::CompressCache => t!("Compress cache files"),
             Item::StripHdTv => t!("Strip HD / TV from names"),
@@ -160,6 +170,9 @@ impl Item {
             Item::SlovakGenres => t!("Slovak genre names"),
             Item::GuideLayout => t!("Guide layout"),
             Item::ShowCountry => t!("Show country codes"),
+            Item::Graphics => t!("Terminal graphics"),
+            Item::ShowLogos => t!("Channel logos"),
+            Item::ShowPictures => t!("Programme pictures"),
             Item::ShowQuality => t!("Show quality tag (HDTV)"),
             Item::ShowNew => t!("Show NEW tag"),
             Item::ShowRerun => t!("Show RERUN tag"),
@@ -209,6 +222,7 @@ impl Item {
             Item::CacheDir => t!("Downloaded files are kept here, so later runs only fetch what is new."),
             Item::Concurrency => t!("Downloads running at the same time. Be considerate to the server. Left/Right change it by one."),
             Item::Groups => t!("Enter opens the group picker. No groups and no channels picked means every channel."),
+            Item::Imports => t!("Enter opens the list of other XMLTV files (http, https, dav, ftp, sftp, smb, nfs, file) to merge into the guide. They may be gzip-compressed."),
             Item::Channels => t!("Enter opens the channel picker: pick single channels, and optionally give them an XMLTV id of your own."),
             Item::CleanCache => t!("Before updating, delete cached files older than today and leftover temporary files."),
             Item::CompressCache => t!("Store cache files gzip-compressed to save disk space (usually about a fifth of the size). Existing files are compressed at the next update; both kinds are always readable."),
@@ -221,6 +235,9 @@ impl Item {
             Item::EnglishGenres => t!("Write an English name (<category lang=\"en\">) after each genre that has a known translation, in the XMLTV file. First letters are always capitalised."),
             Item::SlovakGenres => t!("Write a Slovak name (<category lang=\"sk\">) after each genre that has a known translation, in the XMLTV file."),
             Item::ShowCountry => t!("Show the country code (CZ, SK ...) before channel names in the Guide and Favorites tabs."),
+            Item::Graphics => t!("How pictures are drawn in the terminal: auto (kitty, Ghostty, iTerm2 and WezTerm are recognised), kitty, iterm2, or off. Not inside tmux or screen. Enter or Left/Right change it."),
+            Item::ShowLogos => t!("Show channel logos before the channel names in the Guide (needs a terminal that can show pictures)."),
+            Item::ShowPictures => t!("Show the picture of the programme, where the guide has one, in the upper right corner of the details (needs a terminal that can show pictures)."),
             Item::GuideLayout => t!("list: channel list and one programme list. grid: one column per channel, like a newspaper listing, with the details below. Enter or Left/Right switch; v switches in the Guide."),
             Item::ShowQuality => t!("Show the quality tag (HDTV) after the show name in the Guide's programme list."),
             Item::ShowNew => t!("Show the NEW tag after the show name in the Guide's programme list."),
@@ -241,12 +258,12 @@ impl Item {
             Item::NotifyTest => t!("Send a test notification the way the settings above say (popup, sound, Apprise)."),
             Item::PostCommand => t!("A shell command run after a successful update, before the upload. {file} is the output file (also in $RXMLTV_OUTPUT). Empty: none."),
             Item::UploadAuto => t!("Upload the output file to the server below after every update. The Upload tab can always upload by hand. Needs the curl program."),
-            Item::UploadProtocol => t!("ftp, ftps (FTP with TLS), sftp (over SSH), webdav (http) or webdavs (https). Enter or Left/Right change it."),
+            Item::UploadProtocol => t!("ftp, ftps (FTP with TLS), sftp (over SSH), webdav (http), webdavs (https), smb (Windows share) or nfs. Enter or Left/Right change it."),
             Item::UploadHost => t!("The server's name or address."),
             Item::UploadPort => t!("Empty: the protocol's usual port (21 FTP/FTPS, 22 SFTP, 80 WebDAV, 443 WebDAVs)."),
             Item::UploadUser => t!("The user name to log in with. Empty: none."),
             Item::UploadPassword => t!("Saved as plain text in the settings file (readable only by you on Linux/macOS). Empty: $RXMLTV_UPLOAD_PASSWORD, if set."),
-            Item::UploadFolder => t!("The folder on the server. A leading / is an absolute path (FTP, SFTP); otherwise it is relative to the login folder. Folders are created (FTP, SFTP). WebDAV folders must exist."),
+            Item::UploadFolder => t!("The folder on the server. A leading / is an absolute path (FTP, SFTP); otherwise it is relative to the login folder. Folders are created (FTP, SFTP). WebDAV folders must exist. For smb the first part is the share, for nfs the exported folder."),
             Item::UploadName => t!("The file name on the server. Empty: the name of the output file."),
             Item::UploadKey => t!("SFTP: the SSH private key to log in with. Enter browses for the file, e types the path. Empty: log in with the password."),
             Item::UploadPassphrase => t!("SFTP: the passphrase of the SSH key, if it has one. Saved as plain text in the settings file."),
@@ -260,6 +277,24 @@ impl Item {
             Item::Run => t!("Start the update with the settings as they are now (saved or not), then the command and upload if set."),
             Item::UploadNow => t!("Upload the output file now, with a progress bar on the Upload tab."),
             Item::PurgeCache => t!("Delete every cached file, including the channel list (press Enter twice). The next update downloads everything again."),
+        }
+    }
+
+    /// The heading shown above this item, when it is the first of a group.
+    fn section(self) -> Option<&'static str> {
+        match self {
+            Item::Language => Some(t!("General")),
+            Item::Days => Some(t!("Download")),
+            Item::CleanCache => Some(t!("Cache")),
+            Item::StripHdTv => Some(t!("Guide file (XMLTV)")),
+            Item::GuideLayout => Some(t!("Display")),
+            Item::NotifyColor => Some(t!("Notifications")),
+            Item::PostCommand => Some(t!("After an update")),
+            Item::UploadAuto => Some(t!("Upload")),
+            Item::TuiServe => Some(t!("Sharing over HTTP")),
+            Item::UpdateTimes => Some(t!("Service")),
+            Item::Save => Some(t!("Actions")),
+            _ => None,
         }
     }
 
@@ -281,6 +316,8 @@ impl Item {
                 | Item::EnglishGenres
                 | Item::SlovakGenres
                 | Item::ShowCountry
+                | Item::ShowLogos
+                | Item::ShowPictures
                 | Item::ShowQuality
                 | Item::ShowNew
                 | Item::ShowRerun
@@ -342,6 +379,8 @@ fn flag_ref(item: Item, o: &mut Options) -> Option<&mut bool> {
         Item::EnglishGenres => Some(&mut o.english_genres),
         Item::SlovakGenres => Some(&mut o.slovak_genres),
         Item::ShowCountry => Some(&mut o.ui.show_country),
+        Item::ShowLogos => Some(&mut o.ui.show_logos),
+        Item::ShowPictures => Some(&mut o.ui.show_pictures),
         Item::ShowQuality => Some(&mut o.ui.show_quality),
         Item::ShowNew => Some(&mut o.ui.show_new),
         Item::ShowRerun => Some(&mut o.ui.show_rerun),
@@ -370,6 +409,8 @@ fn flag_get(item: Item, o: &Options) -> bool {
         Item::EnglishGenres => o.english_genres,
         Item::SlovakGenres => o.slovak_genres,
         Item::ShowCountry => o.ui.show_country,
+        Item::ShowLogos => o.ui.show_logos,
+        Item::ShowPictures => o.ui.show_pictures,
         Item::ShowQuality => o.ui.show_quality,
         Item::ShowNew => o.ui.show_new,
         Item::ShowRerun => o.ui.show_rerun,
@@ -432,6 +473,17 @@ fn value_text(item: Item, o: &Options) -> String {
             n => t!("{count} picked", count = n),
         },
         Item::GenreColors => t!("{count} rules", count = o.ui.genre_colors.len()),
+        Item::Imports => match o.imports.len() {
+            0 => t!("(none)").to_string(),
+            n => t!("{count} sources", count = n),
+        },
+        Item::Graphics => {
+            let detected = super::images::detect().map(|p| p.name()).unwrap_or("-");
+            match o.ui.graphics.as_str() {
+                "auto" => t!("auto (this terminal: {detected})", detected = detected),
+                other => other.to_string(),
+            }
+        }
         Item::GuideLayout => (if o.ui.grid_layout { t!("grid (channels as columns)") } else { t!("list") }).to_string(),
         Item::UploadProtocol => o.upload.protocol.label().to_string(),
         Item::UploadPort => match o.upload.port {
@@ -475,6 +527,8 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::EnglishGenres
         | Item::SlovakGenres
         | Item::ShowCountry
+        | Item::ShowLogos
+        | Item::ShowPictures
         | Item::ShowQuality
         | Item::ShowNew
         | Item::ShowRerun
@@ -507,10 +561,14 @@ struct Edit {
 }
 
 pub struct SettingsTab {
+    /// The scroll state of the drawn rows (items, headings and blank lines).
     state: ListState,
+    /// The selected item: a position in ITEMS.
+    index: usize,
     edit: Option<Edit>,
     picker: Option<Picker>,
     genres: Option<GenreEditor>,
+    imports: Option<ImportEditor>,
     files: Option<FilePicker>,
     dirty: bool,
     /// Enter was pressed once on "Purge the cache now"; the next Enter does it.
@@ -610,9 +668,7 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
 
 impl SettingsTab {
     pub fn new() -> Self {
-        let mut state = ListState::default();
-        state.select(Some(0));
-        SettingsTab { state, edit: None, picker: None, genres: None, files: None, dirty: false, purge_armed: false }
+        SettingsTab { state: ListState::default(), index: 0, edit: None, picker: None, genres: None, imports: None, files: None, dirty: false, purge_armed: false }
     }
 
     pub fn dirty(&self) -> bool {
@@ -628,12 +684,14 @@ impl SettingsTab {
     }
 
     pub fn captures_text(&self) -> bool {
-        self.edit.is_some() || self.picker.is_some() || self.genres.is_some() || self.files.is_some()
+        self.edit.is_some() || self.picker.is_some() || self.genres.is_some() || self.imports.is_some() || self.files.is_some()
     }
 
     pub fn hints(&self) -> &'static str {
         if let Some(picker) = &self.picker {
             picker.hints()
+        } else if let Some(imports) = &self.imports {
+            imports.hints()
         } else if let Some(genres) = &self.genres {
             genres.hints()
         } else if self.files.is_some() {
@@ -650,10 +708,13 @@ impl SettingsTab {
         if let Some(picker) = &mut self.picker {
             picker.tick();
         }
+        if let Some(imports) = &mut self.imports {
+            imports.tick();
+        }
     }
 
     fn selected(&self) -> Item {
-        ITEMS[self.state.selected().unwrap_or(0).min(ITEMS.len() - 1)]
+        ITEMS[self.index.min(ITEMS.len() - 1)]
     }
 
     pub fn on_key(&mut self, key: KeyEvent, o: &mut Options, handle: &Handle) -> Action {
@@ -664,6 +725,17 @@ impl SettingsTab {
             }
             if outcome.close {
                 self.picker = None;
+            }
+            return Action::None;
+        }
+
+        if let Some(imports) = self.imports.as_mut() {
+            let outcome = imports.on_key(key, o);
+            if outcome.changed {
+                self.dirty = true;
+            }
+            if outcome.close {
+                self.imports = None;
             }
             return Action::None;
         }
@@ -716,14 +788,14 @@ impl SettingsTab {
 
         let armed = std::mem::take(&mut self.purge_armed); // any other key cancels it
         let last = ITEMS.len() as i64 - 1;
-        let current = self.state.selected().unwrap_or(0) as i64;
+        let current = self.index as i64;
         match key.code {
-            KeyCode::Up | KeyCode::Char('k') => self.state.select(Some((current - 1).clamp(0, last) as usize)),
-            KeyCode::Down | KeyCode::Char('j') => self.state.select(Some((current + 1).clamp(0, last) as usize)),
-            KeyCode::PageUp => self.state.select(Some((current - 10).clamp(0, last) as usize)),
-            KeyCode::PageDown => self.state.select(Some((current + 10).clamp(0, last) as usize)),
-            KeyCode::Home | KeyCode::Char('g') => self.state.select(Some(0)),
-            KeyCode::End | KeyCode::Char('G') => self.state.select(Some(last as usize)),
+            KeyCode::Up | KeyCode::Char('k') => self.index = (current - 1).clamp(0, last) as usize,
+            KeyCode::Down | KeyCode::Char('j') => self.index = (current + 1).clamp(0, last) as usize,
+            KeyCode::PageUp => self.index = (current - 10).clamp(0, last) as usize,
+            KeyCode::PageDown => self.index = (current + 10).clamp(0, last) as usize,
+            KeyCode::Home | KeyCode::Char('g') => self.index = 0,
+            KeyCode::End | KeyCode::Char('G') => self.index = last as usize,
             KeyCode::Char('s') => return Action::SaveConfig,
             KeyCode::Char('e') if self.selected() == Item::UploadKey => self.begin_edit(o),
             KeyCode::Left | KeyCode::Char('-') => self.adjust(o, -1),
@@ -742,6 +814,11 @@ impl SettingsTab {
             }
             Item::UploadProtocol => o.upload.protocol = o.upload.protocol.step(delta as i32),
             Item::GuideLayout => o.ui.grid_layout = !o.ui.grid_layout,
+            Item::Graphics => {
+                const MODES: [&str; 4] = ["auto", "kitty", "iterm2", "off"];
+                let at = MODES.iter().position(|m| *m == o.ui.graphics).unwrap_or(0) as i64;
+                o.ui.graphics = MODES[(at + delta.signum()).rem_euclid(4) as usize].to_string();
+            }
             Item::NotifyMinutes => o.notify_minutes = (i64::from(o.notify_minutes) + delta).clamp(1, 1440) as u32,
             Item::NotifyRepeat => o.notify_repeat = o.notify_repeat.flip(),
             Item::NotifyScope => o.notify_scope = o.notify_scope.flip(),
@@ -771,11 +848,15 @@ impl SettingsTab {
                 self.genres = Some(GenreEditor::open(o));
                 Action::None
             }
+            Item::Imports => {
+                self.imports = Some(ImportEditor::open(o, handle.clone()));
+                Action::None
+            }
             Item::UploadKey => {
                 self.files = Some(FilePicker::open(&o.upload.key_file));
                 Action::None
             }
-            Item::UploadProtocol | Item::GuideLayout | Item::Language | Item::NotifyRepeat | Item::NotifyScope => {
+            Item::UploadProtocol | Item::GuideLayout | Item::Language | Item::NotifyRepeat | Item::NotifyScope | Item::Graphics => {
                 self.adjust(o, 1);
                 Action::None
             }
@@ -826,6 +907,10 @@ impl SettingsTab {
             picker.draw(f, area, o);
             return;
         }
+        if let Some(imports) = &mut self.imports {
+            imports.draw(f, area, o);
+            return;
+        }
         if let Some(genres) = &mut self.genres {
             genres.draw(f, area, o, categories);
             return;
@@ -837,26 +922,51 @@ impl SettingsTab {
 
         let [list_area, info_area] = Layout::vertical([Constraint::Min(8), Constraint::Length(9)]).areas(area);
 
-        let items: Vec<ListItem<'static>> = ITEMS
-            .iter()
-            .map(|&item| {
-                if item.is_action() {
-                    let text = match item {
-                        Item::Save => t!("> {label} to {path}", label = item.label(), path = config_path.display()),
-                        _ => format!("> {}", item.label()),
-                    };
-                    ListItem::new(Line::styled(text, Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)))
-                } else {
-                    let mut spans = vec![Span::raw(format!("{:<34}", item.label()))];
-                    if item == Item::FavoriteColor {
-                        spans.push(Span::styled("● ", Style::new().fg(parse_color(&o.ui.favorite_color))));
-                    }
-                    let value_style = if item.is_flag() { Style::new().fg(Color::Yellow) } else { Style::new() };
-                    spans.push(Span::styled(value_text(item, o), value_style));
-                    ListItem::new(Line::from(spans))
+        // The rows: a heading (with a blank line above it) before each group, then the items of the group.
+        let heading = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+        let selected_item = self.index.min(ITEMS.len() - 1);
+        let mut rows: Vec<ListItem<'static>> = Vec::new();
+        let (mut selected_row, mut heading_row, mut last_heading) = (0, 0, 0);
+        for (i, &item) in ITEMS.iter().enumerate() {
+            if let Some(title) = item.section() {
+                if !rows.is_empty() {
+                    rows.push(ListItem::new(""));
                 }
-            })
-            .collect();
+                last_heading = rows.len();
+                rows.push(ListItem::new(Line::styled(format!("── {title} ──"), heading)));
+            }
+            if i == selected_item {
+                selected_row = rows.len();
+                heading_row = last_heading;
+            }
+
+            rows.push(if item.is_action() {
+                let text = match item {
+                    Item::Save => t!("> {label} to {path}", label = item.label(), path = config_path.display()),
+                    _ => format!("> {}", item.label()),
+                };
+                ListItem::new(Line::styled(
+                    format!("  {text}"),
+                    Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+                ))
+            } else {
+                let mut spans = vec![Span::raw(format!("  {:<34}", item.label()))];
+                if item == Item::FavoriteColor || item == Item::NotifyColor {
+                    let color = if item == Item::FavoriteColor { &o.ui.favorite_color } else { &o.ui.notify_color };
+                    spans.push(Span::styled("● ", Style::new().fg(parse_color(color))));
+                }
+                let value_style = if item.is_flag() { Style::new().fg(Color::Yellow) } else { Style::new() };
+                spans.push(Span::styled(value_text(item, o), value_style));
+                ListItem::new(Line::from(spans))
+            });
+        }
+        let items = rows;
+
+        // keep the heading of the selected group in view when its first item is selected
+        self.state.select(Some(selected_row));
+        if self.state.offset() > heading_row && selected_row <= heading_row + 1 {
+            *self.state.offset_mut() = heading_row;
+        }
 
         let title = if self.dirty {
             format!(" {} ", t!("Settings (unsaved changes)"))

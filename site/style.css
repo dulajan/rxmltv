@@ -1,0 +1,35 @@
+:root {
+  --bg: #fdfdfd; --fg: #1d2330; --muted: #5b6475; --accent: #0a7f8f; --line: #dfe3ea; --code: #f1f4f8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14171d; --fg: #e4e8ef; --muted: #98a2b3; --accent: #4fc3d4; --line: #2a303b; --code: #1d222b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+.top { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; padding: .8rem 1.2rem; border-bottom: 1px solid var(--line); }
+.brand { font: 700 1.3rem ui-monospace, SFMono-Regular, Menlo, monospace; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .95rem; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.2rem 3rem; }
+main.doc { max-width: 52rem; }
+h1, h2, h3 { line-height: 1.25; }
+h2 { margin-top: 2.2rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); }
+code, pre { font: .9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 4px; }
+code { padding: .1em .35em; }
+pre { padding: .8rem 1rem; overflow-x: auto; }
+pre code { padding: 0; background: none; }
+table { border-collapse: collapse; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: .35rem .7rem; text-align: left; vertical-align: top; }
+img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+footer { text-align: center; color: var(--muted); padding: 2rem 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.hero { padding: 2rem 0 1rem; }
+.hero h1 { font-size: 2.4rem; margin: 0 0 .3rem; }
+.hero p { font-size: 1.15rem; color: var(--muted); max-width: 40rem; }
+.button { display: inline-block; margin: .3rem .5rem .3rem 0; padding: .55rem 1.1rem; border-radius: 6px; background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600; }
+.button.plain { background: none; border: 1px solid var(--accent); color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; }
+.card h3 { margin-top: 0; font-size: 1.05rem; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.shots figure { margin: 0; }
+.shots figcaption { color: var(--muted); font-size: .9rem; margin-top: .3rem; }

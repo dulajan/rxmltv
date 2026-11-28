@@ -1,0 +1,114 @@
+.TH RXMLTV.CONF 5 "2026" "rxmltv" "File Formats"
+.SH NAME
+rxmltv.conf \- settings file of rxmltv
+.SH DESCRIPTION
+The settings of
+.BR rxmltv (1)
+are in \fI~/.rxmltv/rxmltv.conf\fR, or in the file given with \fB\-\-config\fR. The terminal UI writes it
+(Settings tab, \fBs\fR). Each line is \fBkey = value\fR. Empty lines and lines starting with \fB#\fR are ignored.
+Options on the command line override the file. The file is created readable by its owner only when it holds a password.
+.SH KEYS
+.SS Download
+.TP
+.B days
+Days to download.
+.TP
+.B output
+Output file (\fB~\fR is the home folder; \fB.gz\fR is compressed).
+.TP
+.B cache_dir
+Cache folder.
+.TP
+.B concurrency
+Parallel downloads, 1 to 64.
+.TP
+.B groups
+Channel groups, comma\-separated.
+.TP
+.B channel
+One individual channel, \fBid\fR or \fBid=newid\fR; repeat the line.
+.TP
+.B import
+A source to merge into the guide: \fBURL [key=PATH] [insecure]\fR; repeat the line. See \fB\-\-import\fR.
+.TP
+.B clean_cache, compress_cache, refresh_channels, retry_missing
+Cache handling, true or false.
+.SS Guide file
+.TP
+.B strip_hd_tv, keep_title_numbers, keep_empty_channels, no_images
+true or false.
+.TP
+.B english_genres, slovak_genres
+Add English and Slovak category names.
+.TP
+.B language
+en, cs or sk.
+.SS After the update
+.TP
+.B post_command
+Shell command; \fB{file}\fR is the output file.
+.TP
+.B upload_after_update
+true or false.
+.TP
+.B upload_protocol
+ftp, ftps, sftp, webdav, webdavs, smb or nfs.
+.TP
+.B upload_host, upload_port, upload_user, upload_password, upload_folder, upload_name
+The server. For smb the first part of the folder is the share; for nfs it is the exported folder.
+.TP
+.B upload_key, upload_key_passphrase, upload_insecure
+SSH key and certificate checks.
+.SS Sharing and service
+.TP
+.B tui_serve
+Share over HTTP while the terminal UI is open.
+.TP
+.B serve_port, serve_bind
+Port and address of the HTTP server.
+.TP
+.B service_serve
+The service also shares over HTTP.
+.TP
+.B update_times
+Times of day for the service to update, \fBHH:MM\fR, comma\-separated. Empty: none.
+.SS Notifications
+.TP
+.B notify_popup, notify_sound, notify_apprise
+Delivery: popup and bell in the terminal UI, and Apprise (also in the service).
+.TP
+.B apprise_command, apprise_urls
+The \fBapprise\fR program with options, and the notification URLs.
+.TP
+.B notify_minutes
+Default minutes before the start, 1 to 1440.
+.TP
+.B notify_repeat, notify_scope
+Defaults of the dialog: \fBonce\fR or \fBalways\fR; \fBchannel\fR or \fBall\fR.
+.TP
+.B notify_color
+Colour of the dot before programmes that have a notification.
+.SS Display
+.TP
+.B guide_layout
+list or grid.
+.TP
+.B show_quality, show_new, show_rerun, show_country
+Tags and country codes in the guide.
+.TP
+.B primetime, highlight_primetime
+Primetime (\fBHH:MM\fR, default 20:00) and whether to highlight it.
+.TP
+.B favorite_color
+Colour of the favorite dot.
+.TP
+.B genre_color
+A genre dot rule; repeat the line. \fBgenre_colors\fR starts a new list.
+.TP
+.B graphics
+Pictures in the terminal: auto, kitty, iterm2 or off.
+.TP
+.B show_logos, show_pictures
+Channel logos and programme pictures.
+.SH SEE ALSO
+.BR rxmltv (1)

@@ -234,24 +234,38 @@ pub fn write_programme(out: &mut String, p: &Programme, channel_id: &str, opts: 
 /// programmes copied from the temporary file. Nothing is held in memory.
 ///
 /// The file is written under a temporary name first so a crash never leaves a half-written file behind.
-pub fn assemble_output(full: &Path, tmp: &Path, channels: &[Arc<Channel>], programmes_tmp: &Path) -> io::Result<()> {
+pub fn assemble_output(
+    full: &Path,
+    tmp: &Path,
+    channels: &[Arc<Channel>],
+    programmes_tmp: &Path,
+    extra_channels: &[String],
+    extra_programmes: Option<&Path>,
+) -> io::Result<()> {
     let gzip = full.to_string_lossy().to_lowercase().ends_with(".gz");
     let file = File::create(tmp)?;
 
     if gzip {
         let mut encoder = GzEncoder::new(BufWriter::new(file), Compression::default());
-        write_document(&mut encoder, channels, programmes_tmp)?;
+        write_document(&mut encoder, channels, programmes_tmp, extra_channels, extra_programmes)?;
         encoder.finish()?.flush()?;
     } else {
         let mut writer = BufWriter::new(file);
-        write_document(&mut writer, channels, programmes_tmp)?;
+        write_document(&mut writer, channels, programmes_tmp, extra_channels, extra_programmes)?;
         writer.flush()?;
     }
 
     fs::rename(tmp, full)
 }
 
-fn write_document<W: Write>(w: &mut W, channels: &[Arc<Channel>], programmes_tmp: &Path) -> io::Result<()> {
+/// `extra_channels` and `extra_programmes` are what was imported from other XMLTV files, as ready XML text.
+fn write_document<W: Write>(
+    w: &mut W,
+    channels: &[Arc<Channel>],
+    programmes_tmp: &Path,
+    extra_channels: &[String],
+    extra_programmes: Option<&Path>,
+) -> io::Result<()> {
     w.write_all(b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")?;
     w.write_all(b"<tv generator-info-name=\"rxmltv\" generator-info-url=\"http://www.somesite.eu/\">\n")?;
 
@@ -262,8 +276,17 @@ fn write_document<W: Write>(w: &mut W, channels: &[Arc<Channel>], programmes_tmp
         w.write_all(buffer.as_bytes())?;
     }
 
+    for xml in extra_channels {
+        w.write_all(xml.as_bytes())?;
+        w.write_all(b"\n")?;
+    }
+
     let mut programmes = File::open(programmes_tmp)?;
     io::copy(&mut programmes, w)?; // every <programme>
+    if let Some(extra) = extra_programmes {
+        let mut imported = File::open(extra)?;
+        io::copy(&mut imported, w)?;
+    }
 
     w.write_all(b"</tv>")?;
     Ok(())

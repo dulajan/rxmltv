@@ -5,6 +5,7 @@ mod fetcher;
 mod genres;
 mod groups;
 mod i18n;
+mod import;
 mod guide;
 mod output;
 mod progress;
@@ -42,7 +43,7 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --output <file>     Output XMLTV file (default xmltv.xml; a .gz name is written compressed)
   --cache-dir <dir>   Cache folder (default ~/.rxmltv/cache)
   --clean-cache       Delete cached files older than today
-  --concurrency <n>   Parallel downloads (default 4)
+  --concurrency <n>   Parallel downloads, 1 to 64 (default 4)
   --groups <a,b,c>    Only these channel groups, by name or code, e.g. "České,Slovenské" or "cz,sk" (default: all groups)
   --channels <a,b,c>  Pick individual channels by their XMLTV id, e.g. "cz-ct1-2,sk-markiza-7" (see --list-channels).
                       "id=newid" writes the channel under a different XMLTV id, e.g. "cz-ct1-2=ct1.cz".
@@ -60,6 +61,9 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --no-images         Don't write poster <icon> elements
   --retry-missing     Ask the server again for items it had no data for (otherwise skipped for 12 h)
   --lang <code>       Language of the interface: en, cs or sk (default: from the environment)
+  --import <source>   Merge another XMLTV file into the guide. A source is an address (http, https, dav, ftp, ftps,
+                      sftp, smb, nfs, file:// or a path; .gz is unpacked), then optionally key=PATH (sftp key) and
+                      insecure. A user name and password go in the address. Repeat it for several sources
   --service           Run as a service (no terminal UI): update at the times set in the settings (update_times),
                       send Apprise notifications, and share over HTTP if service_serve is on; see docs/SERVICE.md
   --serve             After the update, share the output file over HTTP until stopped (Ctrl+C)
@@ -113,6 +117,8 @@ pub struct Options {
     pub tui_serve: bool,
     pub serve_port: u16,
     pub serve_bind: String,
+    /// Other XMLTV files to merge into the guide that is written (--import).
+    pub imports: Vec<import::ImportSource>,
     /// Run as a service: update at the set times, share over HTTP if asked, send notifications (command line only).
     pub service: bool,
     /// The times of day (minutes since midnight) the service updates at.
@@ -170,6 +176,7 @@ impl Default for Options {
             tui_serve: false,
             serve_port: 8080,
             serve_bind: "0.0.0.0".to_string(),
+            imports: Vec::new(),
             service: false,
             update_times: vec![4 * 60],
             service_serve: false,
@@ -486,6 +493,10 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--no-english-genres" => o.english_genres = false,
             "--serve" => o.serve = true,
             "--service" => o.service = true,
+            "--import" => {
+                let source = import::ImportSource::parse(&take_value(name, inline, args, &mut i)?)?;
+                o.imports.push(source);
+            }
             "--no-update" => o.no_update = true,
             "--port" => {
                 let value = take_value(name, inline, args, &mut i)?;
@@ -933,10 +944,12 @@ async fn run_all(opts: Options) -> Result<u8, BoxError> {
     let post = !opts.list_groups && !opts.list_channels;
     let copy = opts.clone();
     let code = run(opts).await?;
-    if code != 0 || !post {
+    if (code != 0 && code != 3) || !post {
         return Ok(code);
     }
-    after_update(&copy).await
+    // 3: the guide is written (an import failed), so the command and the upload still run
+    let after = after_update(&copy).await?;
+    Ok(if code == 3 { 3 } else { after })
 }
 
 /// Exit code 0 when everything went well, 3 when the guide was written but the command or upload failed.
@@ -1081,6 +1094,8 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
 
     let mut written: Vec<Arc<Channel>> = Vec::new();
     let mut programme_count = 0usize;
+    // for each written channel the first start and last end of its programmes: imports fill in around them
+    let mut spans: HashMap<String, (i64, i64)> = HashMap::new();
 
     {
         // Memory stays flat: only a few channels are loaded at a time, and the programmes of a channel are
@@ -1122,6 +1137,17 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
                 }
                 stats::add_since(&stats::WRITE_MILLIS, started);
 
+                if !opts.imports.is_empty() {
+                    for p in &list {
+                        if let Some(start) = import::parse_xmltv_time(&p.start) {
+                            let stop = p.stop.as_deref().and_then(import::parse_xmltv_time).unwrap_or(start);
+                            let span = spans.entry(channel.xml_id.clone()).or_insert((start, stop));
+                            span.0 = span.0.min(start);
+                            span.1 = span.1.max(stop);
+                        }
+                    }
+                }
+
                 programme_count += list.len();
             }
 
@@ -1134,8 +1160,20 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
 
     progress::end_steps();
 
+    // other XMLTV files to merge in (their programmes go to a file of their own, like the guide's)
+    let imports_tmp = with_suffix(&full, ".imports.tmp");
+    let _guard_imports = TempGuard(imports_tmp.clone());
+    let mut merged = import::Merged::default();
+    if !opts.imports.is_empty() {
+        let own_ids: HashSet<String> = written.iter().map(|c| c.xml_id.clone()).collect();
+        let mut writer = BufWriter::new(File::create(&imports_tmp)?);
+        merged = import::merge(&opts.imports, &own_ids, &spans, &mut writer).await?;
+        writer.flush()?;
+    }
+
     let started = Instant::now();
-    output::assemble_output(&full, &output_tmp, &written, &programmes_tmp)?;
+    let extra_programmes = if opts.imports.is_empty() { None } else { Some(imports_tmp.as_path()) };
+    output::assemble_output(&full, &output_tmp, &written, &programmes_tmp, &merged.channels, extra_programmes)?;
     stats::add_since(&stats::WRITE_MILLIS, started);
 
     progress::info(t!(
@@ -1146,7 +1184,8 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
         time = format_duration(clock.elapsed())
     ));
     stats::print();
-    Ok(0)
+    // the guide is written; 3 tells that a source that was to be merged in could not be read
+    Ok(if merged.failures > 0 { 3 } else { 0 })
 }
 
 #[cfg(test)]

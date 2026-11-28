@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rxmltv: XMLTV guide generator and terminal TV guide</title>
+  <meta name="description" content="Rust XMLTV/EPG generator for Czech and Slovak television, with a terminal UI, notifications, imports, uploads and a service mode.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">rxmltv</a>
+  <nav>
+    <a href="readme.html">README</a>
+    <a href="readme.cs.html">Česky</a>
+    <a href="readme.sk.html">Slovensky</a>
+    <a href="service.html">Service</a>
+    <a href="man/rxmltv.1.html">man rxmltv</a>
+    <a href="man/rxmltv.conf.5.html">man rxmltv.conf</a>
+    <a href="https://github.com/dulajan/rxmltv">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>rxmltv</h1>
+    <p>An XMLTV (EPG) generator for Czech and Slovak television, and a TV guide for your terminal. One small program, no runtime, for Linux, macOS, Windows, FreeBSD, routers and set-top boxes.</p>
+    <a class="button" href="https://github.com/dulajan/rxmltv/releases/latest">Download</a>
+    <a class="button plain" href="readme.html">Read the README</a>
+  </section>
+
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><h3>Generates XMLTV</h3><p>Downloads listings and writes a clean XMLTV file (gzip if you like), with Czech, English and Slovak genres.</p></div>
+    <div class="card"><h3>Merges other guides</h3><p>Import more XMLTV files, plain or gzipped, from http, https, ftp, sftp, dav, smb, nfs or a file, and combine them with the result.</p></div>
+    <div class="card"><h3>Uploads and shares</h3><p>Upload by FTP, FTPS, SFTP, WebDAV, SMB or NFS, run a command after the update, or serve the file over HTTP.</p></div>
+    <div class="card"><h3>Terminal UI</h3><p>Browse the guide as a list or a newspaper grid, keep favorites, search, highlight primetime. Channel logos and programme pictures in terminals that can show them.</p></div>
+    <div class="card"><h3>Notifications</h3><p>Pop-up, sound, or any of the services <a href="https://appriseit.com/">Apprise</a> reaches, once or every time a programme shows up.</p></div>
+    <div class="card"><h3>Runs as a service</h3><p>Updates at set times and sends notifications with nobody logged in: systemd, launchd, rc.d, Windows, OpenWrt and Enigma2, also without root.</p></div>
+  </div>
+
+  <h2>Screenshots</h2>
+  <div class="shots">
+    <figure><img src="docs/tui-guide.png" alt="The guide as a list"><figcaption>The guide: channels, programmes and details.</figcaption></figure>
+    <figure><img src="docs/tui-grid.png" alt="The guide as a grid"><figcaption>The newspaper-style grid.</figcaption></figure>
+    <figure><img src="docs/tui-favorites.png" alt="Favorites"><figcaption>Favorites.</figcaption></figure>
+    <figure><img src="docs/tui-settings.png" alt="Settings"><figcaption>Settings.</figcaption></figure>
+  </div>
+
+  <h2>Install</h2>
+  <p>Pick a file on the <a href="https://github.com/dulajan/rxmltv/releases/latest">releases page</a>:</p>
+  <ul>
+    <li>a static binary for Linux (x86-64, ARM64, ARMv7, RISC-V, mipsel), macOS, Windows and FreeBSD;</li>
+    <li><code>.deb</code> and <code>.rpm</code> packages, with the systemd service and the man pages;</li>
+    <li><code>.ipk</code> packages for OpenWrt (up to 24.10) and Enigma2 receivers, and <code>.apk</code> packages for OpenWrt 25.12 and newer.</li>
+  </ul>
+<pre><code>rxmltv --groups cz,sk --output guide.xml.gz     # download a week
+rxmltv --tui                                     # browse it
+rxmltv --service                                 # update at set times, notify, share</code></pre>
+
+  <h2>Documentation</h2>
+  <ul>
+    <li><a href="readme.html">README</a> in <a href="readme.cs.html">Czech</a> and <a href="readme.sk.html">Slovak</a></li>
+    <li><a href="service.html">Running as a service</a>: Linux, macOS, FreeBSD, Windows, OpenWrt, Enigma2; also without root</li>
+    <li>Man pages: <a href="man/rxmltv.1.html">rxmltv(1)</a>, <a href="man/rxmltv.conf.5.html">rxmltv.conf(5)</a></li>
+  </ul>
+</main>
+
+<footer>rxmltv · <a href="https://github.com/dulajan/rxmltv">GitHub</a> · notifications by <a href="https://appriseit.com/">Apprise</a></footer>
+</body>
+</html>

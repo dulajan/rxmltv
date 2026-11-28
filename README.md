@@ -70,6 +70,7 @@ rxmltv [options]
 | `--cache-dir <dir>` | Cache folder (default `~/.rxmltv/cache`; a leading `~` is the home folder) |
 | `--lang <en\|cs\|sk>` | Language of the interface (default: from `LC_ALL` / `LANG`, else English) |
 | `--service` | Run as a service, without the terminal UI: update at the times in `update_times`, send Apprise notifications, share over HTTP if `service_serve` is on (see below and `docs/SERVICE.md`) |
+| `--import <source>` | Merge another XMLTV file into the guide; repeat it for several (see "Importing other XMLTV files") |
 | `--serve` | After the update, share the output file over HTTP until stopped with Ctrl+C (see below) |
 | `--no-update` | With `--serve`: do not update first, just share the existing file |
 | `--port <n>` | The port of the HTTP server (default 8080) |
@@ -193,17 +194,17 @@ Seven tabs (`1`-`7` or F1-F7; `?` shows all keys; `q` quits):
     remembered in `rxmltv.order` next to the settings file (delete it to go back to the file's order).
 - **Favorites**: the favorite shows (kept in `rxmltv.favorites`) with their upcoming airings from the loaded guide.
   `Enter` shows the next airing in the Guide, `a` adds a title by hand, `d` removes one.
+- **Notifications**: the list of programmes that notify you, with their options (see below).
+- **Update**: runs the update (then the command and the upload, if set) with a progress bar, file counters and log;
+  `x` cancels. The guide reloads when it finishes.
+- **Upload**: sends the output file to the server now, with a progress bar and log; `x` cancels.
+- **Share**: starts and stops the HTTP server that shares the output file (see below).
 - **Settings**: the updater's options as a menu: days, output file, cache folder, parallel downloads, flags,
   a picker for channel groups and one for individual channels (with optional own XMLTV ids, like
   `--channels id=newid`; `R` fetches the channel list again), the display options (tags, favorite colour,
   an editor for the genre dot colours: keyword and colour, first match wins, and it lists the genres found in your
   guide), the command to run after an update, and the upload settings. `s` saves the settings. The panel below
   shows the same settings as a command line and as `rxmltv --config <file>`.
-- **Update**: runs the update (then the command and the upload, if set) with a progress bar, file counters and log;
-  `x` cancels. The guide reloads when it finishes.
-- **Upload**: sends the output file to the server now, with a progress bar and log; `x` cancels.
-- **Share**: starts and stops the HTTP server that shares the output file (see below).
-- **Notifications**: the list of programmes that notify you, with their options (see below).
 
 Run an update from cron with the saved settings, no terminal UI needed:
 
@@ -239,7 +240,7 @@ addresses, a request log, and `s` starts or stops it. A changed port or address 
 #### Notifications
 
 A programme can notify you before it starts. Press `b` on a programme in the Guide (or add a title on the
-**Notifications** tab, `7`) and rxmltv tells you `notify_minutes` (default 5) minutes before it starts:
+**Notifications** tab, `3`) and rxmltv tells you `notify_minutes` (default 5) minutes before it starts:
 
 - as a **popup** in the terminal UI (Enter closes it), optionally with a **sound** (a terminal bell);
 - and/or through [Apprise](https://appriseit.com/), which reaches Telegram, e-mail, Discord, Pushover, ntfy and about a hundred
@@ -265,6 +266,17 @@ what was announced in `~/.rxmltv/rxmltv.notified`.
 
 Apprise notifications also work when rxmltv runs as a service, with nobody logged in (below). If the terminal UI and
 the service both run, the first one that notices a programme announces it; the UI still shows its popup.
+
+#### Pictures in the terminal
+
+In a terminal that speaks the **Kitty graphics protocol** (kitty, Ghostty) or the **iTerm2 inline image protocol**
+(iTerm2, WezTerm) the Guide shows **channel logos** before the channel names and the **picture of the programme**
+(where the guide has one) in the upper right corner of the details. They come from the `<icon>` elements of the XMLTV file
+(rxmltv writes them), are downloaded in the background with curl, and kept in `<cache>/images`. The terminal is recognised
+from its environment (Settings > Terminal graphics: `auto`, `kitty`, `iterm2` or `off`; the setting shows what `auto` found);
+inside tmux or screen, and in terminals without graphics, nothing changes. Logos and pictures can be switched off separately
+(Settings > Channel logos, Programme pictures; `show_logos`, `show_pictures`). Pictures are not shown in the grid layout, and
+Sixel is not supported.
 
 #### Running as a service
 
@@ -306,6 +318,33 @@ are. Turn the translations off with `--no-english-genres` / `--no-slovak-genres`
 stays). The Guide shows each genre in the interface language (see Language above), and the genre dot rules match
 any of the languages, so `action`, `akční` and `akčný` all work as keywords.
 
+#### Importing other XMLTV files
+
+`--import <source>` (repeatable), or `import = <source>` lines in the settings file, or **Settings > Import XMLTV sources**
+merges other XMLTV files into the guide rxmltv writes. A source is an address, plain or gzip-compressed (`.gz` is unpacked
+whatever the name):
+
+| Address | Read with |
+|---|---|
+| `http://`, `https://`, `dav://`, `davs://` (WebDAV = http/https) | curl |
+| `ftp://`, `ftps://`, `sftp://`, `smb://` | curl (`sftp` key: `key=/path/key`) |
+| `nfs://host/export/file.xml` | `nfs-cat` from `libnfs-utils` |
+| `file:///path/file.xml` or a plain path | read directly |
+
+After the address come optional words: `key=PATH` (SSH key for sftp) and `insecure` (skip certificate and host-key checks).
+A user name and password go in the address, `ftp://user:password@host/epg.xml`; they are hidden in messages and a settings
+file that holds one gets mode 600. Examples:
+
+```sh
+rxmltv --groups cz,sk --import https://example.com/guide.xml.gz --import "sftp://me@nas/epg/other.xml key=~/.ssh/id_ed25519"
+```
+
+How the result is put together: a channel the guide already has (same XMLTV id) keeps its own programmes, and the import
+adds only the days they do not cover (so an import with more days extends the guide); a channel that is new is added with all
+its programmes; the same programme from two sources is written once. A source that cannot be read is skipped with a message
+and the exit code is 3; the guide is still written. In the terminal UI the editor tests a source (`t`) and shows how many
+channels and programmes it holds.
+
 #### After an update: command and upload
 
 Both work from the terminal UI and from the command line (`--post-command`, `--upload`, or the settings file).
@@ -315,7 +354,7 @@ If either fails, the guide is still written and the exit code is 3.
 - **Command**: run by the shell (`sh -c`, or `cmd /C` on Windows). `{file}` in it becomes the path of the output
   file (quoted), which is also in the `RXMLTV_OUTPUT` environment variable. What it prints goes to the log.
   Example: `--post-command 'xmltv-tool --in {file} --out /srv/epg/final.xml'`.
-- **Upload**: FTP, FTPS (FTP with TLS), SFTP (SSH) and WebDAV (`webdav` = http, `webdavs` = https), with user
+- **Upload**: FTP, FTPS (FTP with TLS), SFTP (SSH), WebDAV (`webdav` = http, `webdavs` = https), SMB (a Windows share) and NFS, with user
   name, password, port, folder, file name on the server, and for SFTP an SSH key file (chosen with a file browser in
   the UI) and its passphrase. The transfer is done by the **`curl`** program, which must be installed (Windows 10+
   has it). This keeps rxmltv free of TLS and SSH code. Secrets are given to curl on its standard input, never on its
@@ -324,12 +363,15 @@ If either fails, the guide is still written and the exit code is 3.
     it empty and set `RXMLTV_UPLOAD_PASSWORD` to keep it out of the file.
   - A folder with a leading `/` is an absolute path (FTP, SFTP); otherwise it is relative to the login folder.
     FTP and SFTP folders are created if missing; WebDAV folders must exist.
+  - **SMB** goes through curl (it must be built with SMB support, as most are): the first part of the folder is the share,
+    `media/guides` is the folder `guides` on the share `media`. **NFS** needs `nfs-cp` from `libnfs-utils`: the folder
+    is the exported folder, then the folders in it (`/export/epg`); NFS has no password. Neither creates missing folders.
   - "Skip certificate check" turns off TLS certificate verification (FTPS, https) and the SSH host key check (SFTP).
     Without it, an SFTP server must be in your `known_hosts` (connect once with `ssh` or `sftp` to add it).
 
 The settings file is plain text, one `key = value` per line: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, repeated `channel`, the yes/no options `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, repeated `import`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` or `grid`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
 `upload_*` settings (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).
@@ -350,8 +392,14 @@ name in lower-case ASCII. Group names are matched ignoring case and diacritics.
 | 0 | Success |
 | 1 | Channel list could not be loaded, no channels matched, or a fatal error |
 | 2 | Bad command line |
-| 3 | The guide was written, but the post-update command or the upload failed |
+| 3 | The guide was written, but an import, the post-update command or the upload failed |
 | 130 | Cancelled (Ctrl+C / SIGTERM). Temporary files are removed |
+
+### Man pages and the web page
+
+`man rxmltv` and `man rxmltv.conf` (the `.deb` and `.rpm` packages install them; the sources are in `man/`, and the release
+archives carry them in a `man` folder). The web page, with the documentation and the man pages as HTML, is built by
+`.github/workflows/pages.yml` from `site/`: turn on GitHub Pages with the source "GitHub Actions" once.
 
 ## How it works
 
