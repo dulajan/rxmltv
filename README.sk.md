@@ -410,7 +410,9 @@ GitHub Pages stačí raz zapnúť so zdrojom „GitHub Actions“.
 
 ## Zostavenie zo zdrojového kódu
 
-Vyžaduje Rust 1.80 alebo novší.
+Vyžaduje Rust 1.85 alebo novší; Rust z Debianu 13 (`apt install cargo`) stačí. `Cargo.toml` to hovorí (`rust-version`)
+a používa resolver závislostí, ktorý berie ohľad na verziu Rustu, takže cargo vyberie verzie závislostí, ktoré sa s vaším Rustom
+zostavia. Ak ste predtým zostavovali novším Rustom, raz zmažte `Cargo.lock`, aby sa vytvoril znova týmto spôsobom.
 
 ```sh
 cargo test

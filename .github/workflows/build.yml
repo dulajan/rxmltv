@@ -45,7 +45,7 @@ jobs:
           - { os: macos-latest,   rid: macos-x64,     target: x86_64-apple-darwin,           binary: rxmltv,     zig: false, test: false }
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
 
       - name: Install Rust
         if: ${{ !matrix.nightly }}
@@ -91,7 +91,7 @@ jobs:
         run: cargo zigbuild -Zbuild-std=std,panic_abort --release --target ${{ matrix.target }}
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: rxmltv-${{ matrix.rid }}
           path: target/${{ matrix.target }}/release/${{ matrix.binary }}
@@ -99,6 +99,17 @@ jobs:
 
   # GitHub has no FreeBSD runners, so this builds inside a FreeBSD VM on a Linux runner.
   # A binary built on FreeBSD 14 runs on 14.x and newer. The ARM64 VM is emulated and therefore slow.
+  # The oldest Rust the project promises to build with (Cargo.toml: rust-version; Debian 13 has 1.85).
+  msrv:
+    name: build (Rust 1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.85
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked || cargo build
+      - run: cargo test
+
   freebsd:
     name: build (freebsd-${{ matrix.rid }})
     runs-on: ubuntu-24.04
@@ -110,7 +121,7 @@ jobs:
           - { rid: x64,   arch: x86_64,  test: true }
           - { rid: arm64, arch: aarch64, test: false }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
 
       - name: Build in FreeBSD
         uses: vmactions/freebsd-vm@v1
@@ -125,7 +136,7 @@ jobs:
             cargo build --release
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: rxmltv-freebsd-${{ matrix.rid }}
           path: target/release/rxmltv
@@ -140,10 +151,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5   # for packaging/nfpm.yaml and the README
+      - uses: actions/checkout@v6   # for packaging/nfpm.yaml and the README
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           path: artifacts   # one sub-folder per artifact name, e.g. artifacts/rxmltv-linux-x64
 

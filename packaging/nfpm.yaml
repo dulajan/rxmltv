@@ -13,6 +13,7 @@ description: |
   Downloads TV listings and writes an XMLTV file, with an interactive guide browser, favorites, and
   a settings menu (rxmltv --tui). Can upload the result over FTP, FTPS, SFTP or WebDAV.
 license: Unspecified
+homepage: https://github.com/dulajan/rxmltv
 
 contents:
   - src: build/rxmltv

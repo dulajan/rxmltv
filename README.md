@@ -415,7 +415,9 @@ archives carry them in a `man` folder). The web page, with the documentation and
 
 ## Building from source
 
-Needs Rust 1.80 or newer.
+Needs Rust 1.85 or newer; the Rust of Debian 13 (`apt install cargo`) is enough. `Cargo.toml` says so
+(`rust-version`) and uses the version-aware dependency resolver, so cargo picks dependency versions that build with the
+Rust you have. If you built before with a newer Rust, delete `Cargo.lock` once so that it is made again that way.
 
 ```sh
 cargo test

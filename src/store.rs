@@ -63,6 +63,7 @@ impl Favorites {
         &self.titles
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn contains(&self, title: &str) -> bool {
         self.keys.contains(&title_key(title))
     }

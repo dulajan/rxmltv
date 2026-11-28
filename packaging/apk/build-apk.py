@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OPENWRT = os.path.join(HERE, "..", "ipk", "openwrt")
 
 DESCRIPTION = "XMLTV/EPG generator for Czech and Slovak television"
-URL = "https://github.com/"
+URL = "https://github.com/dulajan/rxmltv"
 LICENSE = "unspecified"
 
 
