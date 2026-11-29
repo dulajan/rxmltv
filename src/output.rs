@@ -1,4 +1,4 @@
-//! XMLTV output. The XML is written by hand (2-space indentation, same layout as the C# version):
+//! XMLTV output. The XML is written by hand (2-space indentation):
 //! the document is simple, and it lets each programme be serialised straight to a temporary file.
 
 use std::fs::{self, File};

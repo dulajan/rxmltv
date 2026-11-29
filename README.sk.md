@@ -6,8 +6,6 @@ Generuje programového sprievodcu (EPG) vo formáte [XMLTV](https://wiki.xmltv.o
 stanice, na použitie v Kodi, Jellyfine, TVHeadende, Plexe a podobných programoch. Stiahnuté súbory sa ukladajú na disk
 do vyrovnávacej pamäte, takže ďalšie behy sťahujú len to, čo je nové.
 
-Ide o port pôvodného nástroja sharpxmltv z C# do Rustu. Príkazový riadok aj formát výstupu sú rovnaké.
-
 ## Inštalácia
 
 Stiahnite si archív pre svoj systém zo stránky [Releases](../../releases) a rozbaľte ho:
@@ -272,7 +270,8 @@ rozhranie aj služba, oznámi reláciu ten, kto si ju všimne prvý; rozhranie n
 
 V termináli, ktorý vie **grafický protokol Kitty** (kitty, Ghostty) alebo **vložené obrázky iTerm2** (iTerm2, WezTerm),
 ukáže program **loga staníc** pred ich názvami a **obrázok relácie** (ak ho program má) v pravom hornom rohu podrobností.
-Berú sa z prvkov `<icon>` súboru XMLTV (rxmltv ich zapisuje), sťahujú sa na pozadí pomocou curl a ukladajú do `<cache>/images`.
+Berú sa z prvkov `<icon>` súboru XMLTV (rxmltv ich zapisuje), sťahujú sa na pozadí pomocou curl (alebo wget) a ukladajú do `<cache>/images`; chyba sa raz ukáže v stavovom riadku a zapíše
+do `<cache>/images/errors.log`. Ak nemáte ani jedno, nainštalujte `curl` (`apt install curl`).
 Terminál sa pozná z jeho prostredia (Nastavenia > Grafika v termináli: `auto`, `kitty`, `iterm2` alebo `off`; nastavenie ukazuje,
 čo našlo `auto`); vnútri tmux alebo screen a v termináloch bez grafiky sa nič nemení. Loga a obrázky sa dajú vypnúť osobitne
 (Nastavenia > Loga staníc, Obrázky relácií; `show_logos`, `show_pictures`). V mriežke sa obrázky nezobrazujú a Sixel

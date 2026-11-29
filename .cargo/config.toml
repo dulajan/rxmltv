@@ -1,0 +1,4 @@
+# Choose dependency versions that build with the Rust version in Cargo.toml (rust-version), not just the newest ones.
+# Needs cargo 1.84 or newer. Without this a fresh Cargo.lock can pick crates that want a newer Rust than Debian 13 has.
+[resolver]
+incompatible-rust-versions = "fallback"

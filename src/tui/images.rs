@@ -83,15 +83,19 @@ pub struct Picture {
 pub enum Lookup {
     Ready(Arc<Picture>),
     Pending,
-    Failed,
+    /// It could not be had; the text says why.
+    Failed(String),
 }
 
 #[derive(Default)]
 struct Shared {
     ready: HashMap<String, Arc<Picture>>,
-    failed: HashSet<String>,
+    /// Address -> why it failed.
+    failed: HashMap<String, String>,
     queued: HashSet<String>,
     next_id: u32,
+    /// The latest failure that nobody was told about yet.
+    unreported: Option<String>,
 }
 
 #[derive(Clone)]
@@ -110,7 +114,44 @@ fn cache_name(url: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// The bytes of the picture: from the cache, or downloaded with curl and kept.
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) rxmltv";
+
+/// The last line a program wrote to its error output.
+fn last_line(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
+}
+
+/// Downloads with curl, or with wget if there is no curl.
+fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let curl = Command::new("curl")
+        .args(["-q", "-sS", "-fL", "--max-time", "30", "--max-filesize", "8000000", "-A", USER_AGENT, "--", url])
+        .stdin(Stdio::null())
+        .output();
+    match curl {
+        Ok(output) if output.status.success() && !output.stdout.is_empty() => return Ok(output.stdout),
+        Ok(output) => {
+            let why = last_line(&output.stderr);
+            return Err(if why.is_empty() { format!("curl stopped with {}", output.status) } else { why });
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {} // no curl: try wget
+        Err(e) => return Err(format!("cannot run curl: {e}")),
+    }
+
+    let wget = Command::new("wget")
+        .args(["-q", "-O", "-", "--timeout=30", "-U", USER_AGENT, "--", url])
+        .stdin(Stdio::null())
+        .output();
+    match wget {
+        Ok(output) if output.status.success() && !output.stdout.is_empty() => Ok(output.stdout),
+        Ok(output) => Err(format!("wget stopped with {}", output.status)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            Err("neither curl nor wget is installed (install curl to see pictures)".to_string())
+        }
+        Err(e) => Err(format!("cannot run wget: {e}")),
+    }
+}
+
+/// The bytes of the picture: from the cache, or downloaded and kept.
 fn download(dir: &Path, url: &str) -> Result<Vec<u8>, String> {
     let file = dir.join(cache_name(url));
     if let Ok(bytes) = std::fs::read(&file) {
@@ -121,18 +162,18 @@ fn download(dir: &Path, url: &str) -> Result<Vec<u8>, String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(format!("not a web address: {url}"));
     }
-    let output = Command::new("curl")
-        .args(["-q", "-sS", "-fL", "--max-time", "30", "--max-filesize", "8000000", "-A", "rxmltv", "--", url])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() || output.stdout.is_empty() {
-        return Err("download failed".to_string());
-    }
+    let bytes = fetch_bytes(url)?;
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::write(&file, &output.stdout);
-    Ok(output.stdout)
+    let _ = std::fs::write(&file, &bytes);
+    Ok(bytes)
+}
+
+/// Notes a failure in `errors.log` next to the pictures, so that it can be looked up.
+fn log_failure(dir: &Path, url: &str, why: &str) {
+    let _ = std::fs::create_dir_all(dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("errors.log")) {
+        let _ = writeln!(file, "{url}  {why}");
+    }
 }
 
 /// Decodes, shrinks to at most 256 pixels and encodes as PNG: (width, height, png).
@@ -163,6 +204,9 @@ impl ImageStore {
                 let Ok(url) = url else { return };
 
                 let result = download(&dir, &url).and_then(|bytes| prepare(&bytes));
+                if let Err(why) = &result {
+                    log_failure(&dir, &url, why);
+                }
                 let Ok(mut state) = shared.lock() else { return };
                 state.queued.remove(&url);
                 match result {
@@ -171,8 +215,9 @@ impl ImageStore {
                         let id = state.next_id;
                         state.ready.insert(url, Arc::new(Picture { id, width, height, png }));
                     }
-                    Err(_) => {
-                        state.failed.insert(url);
+                    Err(why) => {
+                        state.unreported = Some(why.clone());
+                        state.failed.insert(url, why);
                     }
                 }
             });
@@ -182,17 +227,22 @@ impl ImageStore {
 
     /// The picture if it is ready; otherwise it is fetched in the background.
     pub fn get(&self, url: &str) -> Lookup {
-        let Ok(mut state) = self.shared.lock() else { return Lookup::Failed };
+        let Ok(mut state) = self.shared.lock() else { return Lookup::Failed(String::new()) };
         if let Some(picture) = state.ready.get(url) {
             return Lookup::Ready(picture.clone());
         }
-        if state.failed.contains(url) {
-            return Lookup::Failed;
+        if let Some(why) = state.failed.get(url) {
+            return Lookup::Failed(why.clone());
         }
         if state.queued.insert(url.to_string()) && self.sender.send(url.to_string()).is_err() {
-            return Lookup::Failed;
+            return Lookup::Failed(String::new());
         }
         Lookup::Pending
+    }
+
+    /// The latest failure that has not been reported yet (once).
+    pub fn take_problem(&self) -> Option<String> {
+        self.shared.lock().ok().and_then(|mut state| state.unreported.take())
     }
 }
 
@@ -264,6 +314,11 @@ impl ImageLayer {
         self.protocol.is_some() && !self.suppressed
     }
 
+    /// Why a picture could not be had, once, so that the user is told (nothing else shows it).
+    pub fn take_problem(&mut self) -> Option<String> {
+        self.store.as_ref().and_then(|store| store.take_problem())
+    }
+
     pub fn begin_frame(&mut self) {
         self.wanted.clear();
         self.suppressed = false;
@@ -277,7 +332,7 @@ impl ImageLayer {
 
     pub fn lookup(&mut self, url: &str) -> Lookup {
         if !self.active() {
-            return Lookup::Failed;
+            return Lookup::Failed(String::new());
         }
         let dir = self.cache_dir.join("images");
         self.store.get_or_insert_with(|| ImageStore::start(dir)).get(url)

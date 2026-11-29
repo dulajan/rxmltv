@@ -116,7 +116,7 @@ pub struct ProgrammeInfo {
 // =====================================================================
 
 // Built once, on first use. The `regex` crate has no look-around, so the three patterns that
-// needed it in the C# version are handled in code instead (see `find_credit`, `split_sentences`
+// need it are handled in code instead (see `find_credit`, `split_sentences`
 // and PREMIERE_RX).
 fn rx(pattern: &str) -> Regex {
     // Name patterns repeat large Unicode classes, so raise the compiled-size limit.
@@ -176,7 +176,7 @@ static NAME_RX: LazyLock<Regex> = LazyLock::new(|| rx(&NAME_PATTERN));
 
 /// `optional`: the label may be followed by a plain space ("Hrají Roy Garber");
 /// `required`: it needs a colon. The match must not start in the middle of a word
-/// (the C# version used a look-behind for that, `find_credit` does it by hand).
+/// (`find_credit` does it by hand).
 fn credit(optional: &str, required: &str) -> Regex {
     let list: &str = &NAME_LIST_PATTERN;
     let pattern = String::new()

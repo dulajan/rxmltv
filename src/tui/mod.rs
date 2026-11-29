@@ -797,6 +797,11 @@ impl App {
         if self.help || self.confirm.is_some() || !self.popups.is_empty() {
             self.images.suppress();
         }
+
+        // a picture that cannot be had: say why once (it is also in <cache>/images/errors.log)
+        if let Some(problem) = self.images.take_problem() {
+            self.set_status(t!("A picture could not be loaded: {error}", error = problem));
+        }
     }
 
     fn draw_footer(&mut self, f: &mut Frame, area: Rect) {

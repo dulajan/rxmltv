@@ -493,4 +493,5 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("Show the picture of the programme, where the guide has one, in the upper right corner of the details (needs a terminal that can show pictures).", "Zobrazí obrázek pořadu, pokud ho program má, v pravém horním rohu podrobností (vyžaduje terminál, který umí obrázky).", "Zobrazí obrázok relácie, ak ho program má, v pravom hornom rohu podrobností (vyžaduje terminál, ktorý vie obrázky)."),
     ("auto (this terminal: {detected})", "auto (tento terminál: {detected})", "auto (tento terminál: {detected})"),
     ("Loading picture ...", "Načítá se obrázek ...", "Načítava sa obrázok ..."),
+    ("A picture could not be loaded: {error}", "Obrázek se nepodařilo načíst: {error}", "Obrázok sa nepodarilo načítať: {error}"),
 ];

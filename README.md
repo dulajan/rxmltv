@@ -6,8 +6,6 @@ Generates an [XMLTV](https://wiki.xmltv.org/) programme guide (EPG) for Czech an
 Kodi, Jellyfin, TVHeadend, Plex and similar. Downloaded files are cached on disk, so repeated runs only fetch what
 is new.
 
-This is the Rust port of the original C# tool, sharpxmltv. The command line and the output format are the same.
-
 ## Install
 
 Download the archive for your system from the [Releases](../../releases) page and unpack it:
@@ -272,7 +270,8 @@ the service both run, the first one that notices a programme announces it; the U
 In a terminal that speaks the **Kitty graphics protocol** (kitty, Ghostty) or the **iTerm2 inline image protocol**
 (iTerm2, WezTerm) the Guide shows **channel logos** before the channel names and the **picture of the programme**
 (where the guide has one) in the upper right corner of the details. They come from the `<icon>` elements of the XMLTV file
-(rxmltv writes them), are downloaded in the background with curl, and kept in `<cache>/images`. The terminal is recognised
+(rxmltv writes them), are downloaded in the background with curl (or wget), and kept in `<cache>/images`; a failure is shown once in the
+status line and written to `<cache>/images/errors.log`. Install `curl` if you have neither (`apt install curl`). The terminal is recognised
 from its environment (Settings > Terminal graphics: `auto`, `kitty`, `iterm2` or `off`; the setting shows what `auto` found);
 inside tmux or screen, and in terminals without graphics, nothing changes. Logos and pictures can be switched off separately
 (Settings > Channel logos, Programme pictures; `show_logos`, `show_pictures`). Pictures are not shown in the grid layout, and
