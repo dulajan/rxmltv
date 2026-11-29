@@ -271,7 +271,8 @@ rozhraní i služba, oznámí pořad ten, kdo si ho všimne první; rozhraní p�
 V terminálu, který umí **grafický protokol Kitty** (kitty, Ghostty) nebo **vložené obrázky iTerm2** (iTerm2, WezTerm),
 ukáže program **loga stanic** před jejich názvy a **obrázek pořadu** (pokud ho program má) v pravém horním rohu podrobností.
 Berou se z prvků `<icon>` souboru XMLTV (rxmltv je zapisuje), stahují se na pozadí pomocí curl (nebo wget) a ukládají do `<cache>/images`; chyba se jednou ukáže ve stavovém řádku a zapíše
-do `<cache>/images/errors.log`. Nemáte-li ani jedno, nainstalujte `curl` (`apt install curl`).
+do `<cache>/images/errors.log`. Nemáte-li ani jedno, nainstalujte `curl` (`apt install curl`). Server s příliš starým TLS pro OpenSSL v systému
+(například „dh key too small“) se zkusí znovu s uvolněnými parametry TLS a pak přes prosté http; certifikát se kontroluje dál.
 Terminál se pozná z jeho prostředí (Nastavení > Grafika v terminálu: `auto`, `kitty`, `iterm2` nebo `off`; nastavení ukazuje,
 co našlo `auto`); uvnitř tmux nebo screen a v terminálech bez grafiky se nic nemění. Loga a obrázky lze vypnout zvlášť
 (Nastavení > Loga stanic, Obrázky pořadů; `show_logos`, `show_pictures`). V mřížce se obrázky nezobrazují a Sixel

@@ -271,7 +271,8 @@ In a terminal that speaks the **Kitty graphics protocol** (kitty, Ghostty) or th
 (iTerm2, WezTerm) the Guide shows **channel logos** before the channel names and the **picture of the programme**
 (where the guide has one) in the upper right corner of the details. They come from the `<icon>` elements of the XMLTV file
 (rxmltv writes them), are downloaded in the background with curl (or wget), and kept in `<cache>/images`; a failure is shown once in the
-status line and written to `<cache>/images/errors.log`. Install `curl` if you have neither (`apt install curl`). The terminal is recognised
+status line and written to `<cache>/images/errors.log`. Install `curl` if you have neither (`apt install curl`). A server whose TLS is too old for the system's OpenSSL
+(for example "dh key too small") is retried with relaxed TLS parameters and then over plain http; the certificate is still checked. The terminal is recognised
 from its environment (Settings > Terminal graphics: `auto`, `kitty`, `iterm2` or `off`; the setting shows what `auto` found);
 inside tmux or screen, and in terminals without graphics, nothing changes. Logos and pictures can be switched off separately
 (Settings > Channel logos, Programme pictures; `show_logos`, `show_pictures`). Pictures are not shown in the grid layout, and

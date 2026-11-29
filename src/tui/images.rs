@@ -83,15 +83,14 @@ pub struct Picture {
 pub enum Lookup {
     Ready(Arc<Picture>),
     Pending,
-    /// It could not be had; the text says why.
-    Failed(String),
+    /// It could not be had (the reason was reported once and is in errors.log).
+    Failed,
 }
 
 #[derive(Default)]
 struct Shared {
     ready: HashMap<String, Arc<Picture>>,
-    /// Address -> why it failed.
-    failed: HashMap<String, String>,
+    failed: HashSet<String>,
     queued: HashSet<String>,
     next_id: u32,
     /// The latest failure that nobody was told about yet.
@@ -121,34 +120,98 @@ fn last_line(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
 }
 
-/// Downloads with curl, or with wget if there is no curl.
-fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let curl = Command::new("curl")
-        .args(["-q", "-sS", "-fL", "--max-time", "30", "--max-filesize", "8000000", "-A", USER_AGENT, "--", url])
-        .stdin(Stdio::null())
-        .output();
-    match curl {
-        Ok(output) if output.status.success() && !output.stdout.is_empty() => return Ok(output.stdout),
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    Curl,
+    Wget,
+}
+
+struct Failure {
+    /// The program is not installed.
+    missing: bool,
+    /// The secure connection could not be made (as opposed to "not found", a time-out ...).
+    tls: bool,
+    message: String,
+}
+
+/// Is this a failure to set up TLS? curl exits with 35 for a failed handshake; wget with 5 for a TLS problem.
+fn is_tls_failure(tool: Tool, code: Option<i32>, message: &str) -> bool {
+    let text = message.to_ascii_lowercase();
+    (tool == Tool::Curl && code == Some(35))
+        || (tool == Tool::Wget && code == Some(5))
+        || text.contains("tls")
+        || text.contains("ssl")
+        || text.contains("dh key")
+}
+
+/// One download with one program. `relaxed`: allow older, weaker TLS parameters (OpenSSL security level 1), which some
+/// sites that serve public pictures still need; the certificate is still checked.
+fn run_tool(tool: Tool, url: &str, relaxed: bool) -> Result<Vec<u8>, Failure> {
+    let mut command = match tool {
+        Tool::Curl => {
+            let mut c = Command::new("curl");
+            c.args(["-q", "-sS", "-fL", "--max-time", "30", "--max-filesize", "8000000", "-A", USER_AGENT]);
+            if relaxed {
+                c.args(["--ciphers", "DEFAULT@SECLEVEL=1"]);
+            }
+            c.args(["--", url]);
+            c
+        }
+        Tool::Wget => {
+            if relaxed {
+                // wget has no such option
+                return Err(Failure { missing: false, tls: false, message: String::new() });
+            }
+            let mut c = Command::new("wget");
+            c.args(["-q", "-O", "-", "--timeout=30", "-U", USER_AGENT, "--", url]);
+            c
+        }
+    };
+    let name = if tool == Tool::Curl { "curl" } else { "wget" };
+
+    match command.stdin(Stdio::null()).output() {
+        Ok(output) if output.status.success() && !output.stdout.is_empty() => Ok(output.stdout),
         Ok(output) => {
             let why = last_line(&output.stderr);
-            return Err(if why.is_empty() { format!("curl stopped with {}", output.status) } else { why });
+            let message = if why.is_empty() { format!("{name} stopped with {}", output.status) } else { why };
+            Err(Failure { missing: false, tls: is_tls_failure(tool, output.status.code(), &message), message })
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {} // no curl: try wget
-        Err(e) => return Err(format!("cannot run curl: {e}")),
-    }
-
-    let wget = Command::new("wget")
-        .args(["-q", "-O", "-", "--timeout=30", "-U", USER_AGENT, "--", url])
-        .stdin(Stdio::null())
-        .output();
-    match wget {
-        Ok(output) if output.status.success() && !output.stdout.is_empty() => Ok(output.stdout),
-        Ok(output) => Err(format!("wget stopped with {}", output.status)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Err("neither curl nor wget is installed (install curl to see pictures)".to_string())
+            Err(Failure { missing: true, tls: false, message: format!("{name} is not installed") })
         }
-        Err(e) => Err(format!("cannot run wget: {e}")),
+        Err(e) => Err(Failure { missing: false, tls: false, message: format!("cannot run {name}: {e}") }),
     }
+}
+
+/// Tries a download; when the secure connection fails, again with weaker TLS parameters, and then over plain http.
+fn attempts(tool: Tool, url: &str) -> Result<Vec<u8>, Failure> {
+    let failure = match run_tool(tool, url, false) {
+        Ok(bytes) => return Ok(bytes),
+        Err(failure) => failure,
+    };
+    if failure.missing || !failure.tls {
+        return Err(failure);
+    }
+    if let Ok(bytes) = run_tool(tool, url, true) {
+        return Ok(bytes);
+    }
+    if let Some(rest) = url.strip_prefix("https://") {
+        if let Ok(bytes) = run_tool(tool, &format!("http://{rest}"), false) {
+            return Ok(bytes);
+        }
+    }
+    Err(failure)
+}
+
+/// Downloads with curl, or with wget if there is no curl.
+fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    for tool in [Tool::Curl, Tool::Wget] {
+        match attempts(tool, url) {
+            Err(failure) if failure.missing => continue, // not installed: the other program
+            result => return result.map_err(|failure| failure.message),
+        }
+    }
+    Err("neither curl nor wget is installed (install curl to see pictures)".to_string())
 }
 
 /// The bytes of the picture: from the cache, or downloaded and kept.
@@ -216,8 +279,8 @@ impl ImageStore {
                         state.ready.insert(url, Arc::new(Picture { id, width, height, png }));
                     }
                     Err(why) => {
-                        state.unreported = Some(why.clone());
-                        state.failed.insert(url, why);
+                        state.unreported = Some(why);
+                        state.failed.insert(url);
                     }
                 }
             });
@@ -227,15 +290,15 @@ impl ImageStore {
 
     /// The picture if it is ready; otherwise it is fetched in the background.
     pub fn get(&self, url: &str) -> Lookup {
-        let Ok(mut state) = self.shared.lock() else { return Lookup::Failed(String::new()) };
+        let Ok(mut state) = self.shared.lock() else { return Lookup::Failed };
         if let Some(picture) = state.ready.get(url) {
             return Lookup::Ready(picture.clone());
         }
-        if let Some(why) = state.failed.get(url) {
-            return Lookup::Failed(why.clone());
+        if state.failed.contains(url) {
+            return Lookup::Failed;
         }
         if state.queued.insert(url.to_string()) && self.sender.send(url.to_string()).is_err() {
-            return Lookup::Failed(String::new());
+            return Lookup::Failed;
         }
         Lookup::Pending
     }
@@ -332,7 +395,7 @@ impl ImageLayer {
 
     pub fn lookup(&mut self, url: &str) -> Lookup {
         if !self.active() {
-            return Lookup::Failed(String::new());
+            return Lookup::Failed;
         }
         let dir = self.cache_dir.join("images");
         self.store.get_or_insert_with(|| ImageStore::start(dir)).get(url)
@@ -483,6 +546,17 @@ mod tests {
         // never zero, never over the box
         assert_eq!(fit_cells(1000, 10, 4, 4), (4, 1));
         assert_eq!(fit_cells(0, 0, 4, 4), (4, 4));
+    }
+
+    #[test]
+    fn tls_failures_are_told_from_other_failures() {
+        let dh = "curl: (35) TLS connect error: error:0A00018A:SSL routines::dh key too small";
+        assert!(is_tls_failure(Tool::Curl, Some(35), dh));
+        assert!(is_tls_failure(Tool::Curl, None, dh));
+        assert!(is_tls_failure(Tool::Wget, Some(5), "ERROR: cannot verify"));
+        // not found, forbidden, a time-out: weaker TLS would not help
+        assert!(!is_tls_failure(Tool::Curl, Some(22), "curl: (22) The requested URL returned error: 404"));
+        assert!(!is_tls_failure(Tool::Curl, Some(28), "curl: (28) Connection timed out after 30002 milliseconds"));
     }
 
     #[test]

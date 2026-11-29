@@ -271,7 +271,8 @@ rozhranie aj služba, oznámi reláciu ten, kto si ju všimne prvý; rozhranie n
 V termináli, ktorý vie **grafický protokol Kitty** (kitty, Ghostty) alebo **vložené obrázky iTerm2** (iTerm2, WezTerm),
 ukáže program **loga staníc** pred ich názvami a **obrázok relácie** (ak ho program má) v pravom hornom rohu podrobností.
 Berú sa z prvkov `<icon>` súboru XMLTV (rxmltv ich zapisuje), sťahujú sa na pozadí pomocou curl (alebo wget) a ukladajú do `<cache>/images`; chyba sa raz ukáže v stavovom riadku a zapíše
-do `<cache>/images/errors.log`. Ak nemáte ani jedno, nainštalujte `curl` (`apt install curl`).
+do `<cache>/images/errors.log`. Ak nemáte ani jedno, nainštalujte `curl` (`apt install curl`). Server s príliš starým TLS pre OpenSSL v systéme
+(napríklad „dh key too small“) sa skúsi znova s uvoľnenými parametrami TLS a potom cez obyčajné http; certifikát sa kontroluje ďalej.
 Terminál sa pozná z jeho prostredia (Nastavenia > Grafika v termináli: `auto`, `kitty`, `iterm2` alebo `off`; nastavenie ukazuje,
 čo našlo `auto`); vnútri tmux alebo screen a v termináloch bez grafiky sa nič nemení. Loga a obrázky sa dajú vypnúť osobitne
 (Nastavenia > Loga staníc, Obrázky relácií; `show_logos`, `show_pictures`). V mriežke sa obrázky nezobrazujú a Sixel
