@@ -90,6 +90,11 @@ fn empty(out: &mut String, depth: usize, name: &str, attrs: &[(&str, &str)]) {
 
 // ---------- elements ----------
 
+/// The address of the channel logo, as written to the XMLTV file.
+pub fn logo_url(ch: &Channel) -> Option<String> {
+    ch.logo.as_deref().filter(|l| !l.trim().is_empty()).map(|l| format!("{LOGO_BASE}{l}"))
+}
+
 pub fn write_channel(out: &mut String, ch: &Channel) {
     open(out, 1, "channel", &[("id", ch.xml_id.as_str())]);
     leaf(out, 2, "display-name", &[("lang", "cs")], &ch.name);

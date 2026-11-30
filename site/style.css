@@ -31,5 +31,7 @@ footer { text-align: center; color: var(--muted); padding: 2rem 1rem; border-top
 .card { border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; }
 .card h3 { margin-top: 0; font-size: 1.05rem; }
 .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.shots.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 40rem) { .shots.three { grid-template-columns: 1fr; } }
 .shots figure { margin: 0; }
 .shots figcaption { color: var(--muted); font-size: .9rem; margin-top: .3rem; }

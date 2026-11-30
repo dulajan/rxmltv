@@ -98,8 +98,27 @@ Merge another XMLTV file into the guide. May be given several times. A source is
 \fBnfs://\fR, \fBfile://\fR, or a path; \fB.gz\fR files are unpacked. After the address, \fBkey=PATH\fR names an SSH
 key (sftp) and \fBinsecure\fR skips certificate and host\-key checks. A user name and password go in the address:
 \fBftp://user:password@host/epg.xml\fR. Transfers use \fBcurl\fR (and \fBnfs\-cat\fR for nfs://).
-A channel the guide already has keeps its programmes; the import adds only days they do not cover.
+With \fBonly=id,id\fR only those channels are taken from the file. A channel the guide already has keeps its programmes; the import adds only days they do not cover.
 New channels are added with all their programmes. A source that cannot be read is skipped and the exit code is 3.
+.TP
+.B \-\-no\-server
+Do not download from the server: the guide is made from the \fB\-\-import\fR sources only (at least one is needed).
+.TP
+.BI \-\-keep\-days " n"
+Keep the programmes of the last \fIn\fR days (0 to 60) from the previous output file, so that days that have passed stay in
+the file. Only channels that are in the new guide are kept.
+.SS Pictures
+.TP
+.BI \-\-download\-images " off|logos|all"
+Right after the update download the channel logos, or the logos and the pictures of programmes from yesterday on, into the
+cache (default \fBoff\fR). The terminal UI shows them.
+.TP
+.B \-\-no\-picture\-cache
+Do not keep programme pictures on disk (logos are always kept).
+.TP
+.BI \-\-picture\-cache\-days " n"
+At each update delete cached programme pictures older than \fIn\fR days (default 7) and logos of channels that are no
+longer in the guide.
 .SS After the update
 .TP
 .BI \-\-post\-command " command"

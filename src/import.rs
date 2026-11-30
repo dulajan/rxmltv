@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use chrono::{DateTime, NaiveDateTime};
@@ -26,6 +26,8 @@ pub struct ImportSource {
     pub key: Option<String>,
     /// Do not verify the TLS certificate or the SSH host key.
     pub insecure: bool,
+    /// Take only these channels (XMLTV ids) from the file; empty: all of them.
+    pub only: Vec<String>,
 }
 
 /// How a source is read.
@@ -38,18 +40,20 @@ enum Kind {
 }
 
 impl ImportSource {
-    /// `URL [key=PATH] [insecure]`
+    /// `URL [key=PATH] [insecure] [only=id,id]`
     pub fn parse(line: &str) -> Result<ImportSource, String> {
         let mut words = line.split_whitespace();
         let Some(url) = words.next() else { return Err(t!("An import source needs an address.").to_string()) };
-        let mut source = ImportSource { url: url.to_string(), key: None, insecure: false };
+        let mut source = ImportSource { url: url.to_string(), key: None, insecure: false, only: Vec::new() };
         for word in words {
             if let Some(key) = word.strip_prefix("key=") {
                 source.key = Some(key.to_string());
             } else if word == "insecure" {
                 source.insecure = true;
+            } else if let Some(ids) = word.strip_prefix("only=") {
+                source.only = ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_string).collect();
             } else {
-                return Err(t!("Unknown option \"{word}\" (use key=PATH or insecure).", word = word));
+                return Err(t!("Unknown option \"{word}\" (use key=PATH, insecure or only=ID,ID).", word = word));
             }
         }
         source.kind()?; // refuse an address that cannot be read
@@ -64,7 +68,15 @@ impl ImportSource {
         if self.insecure {
             line.push_str(" insecure");
         }
+        if !self.only.is_empty() {
+            line.push_str(&format!(" only={}", self.only.join(",")));
+        }
         line
+    }
+
+    /// Is this channel wanted from the source?
+    pub fn wants(&self, channel_id: &str) -> bool {
+        self.only.is_empty() || self.only.iter().any(|id| id == channel_id)
     }
 
     /// Does the address carry a password?
@@ -102,6 +114,16 @@ impl ImportSource {
             )),
         }
     }
+}
+
+/// The `src` of the `<icon>` in the text of a `<channel>` element.
+pub fn icon_src(channel_xml: &str) -> Option<String> {
+    let icon = &channel_xml[channel_xml.find("<icon")?..];
+    let rest = &icon[icon.find("src=")? + 4..];
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let end = rest[1..].find(quote)?;
+    let src = rest[1..1 + end].trim();
+    (!src.is_empty()).then(|| src.to_string())
 }
 
 /// `ftp://user:secret@host/x` -> `ftp://user:***@host/x`
@@ -252,6 +274,8 @@ pub fn parse_xmltv_time(text: &str) -> Option<i64> {
 
 pub struct ImportedChannel {
     pub id: String,
+    /// The first display name (for choosing channels).
+    pub name: String,
     pub xml: String,
 }
 
@@ -269,6 +293,11 @@ pub struct Imported {
 
 /// The `<channel>` and `<programme>` elements of an XMLTV document, each as the original text.
 pub fn parse_xmltv(text: &str) -> Result<Imported, String> {
+    parse_xmltv_with(text, &|_, _| true)
+}
+
+/// Like `parse_xmltv`, but only programmes for which `wanted(channel, start)` is true are kept (the others cost no memory).
+pub fn parse_xmltv_with(text: &str, wanted: &dyn Fn(&str, i64) -> bool) -> Result<Imported, String> {
     let mut options = roxmltree::ParsingOptions::default();
     options.allow_dtd = true;
     let doc = roxmltree::Document::parse_with_options(text, options)
@@ -284,7 +313,14 @@ pub fn parse_xmltv(text: &str) -> Result<Imported, String> {
         match node.tag_name().name() {
             "channel" => {
                 if let Some(id) = node.attribute("id") {
-                    channels.push(ImportedChannel { id: id.to_string(), xml: text[node.range()].to_string() });
+                    let name = node
+                        .children()
+                        .find(|c| c.is_element() && c.tag_name().name() == "display-name")
+                        .and_then(|c| c.text())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    channels.push(ImportedChannel { id: id.to_string(), name, xml: text[node.range()].to_string() });
                 }
             }
             "programme" => {
@@ -293,6 +329,9 @@ pub fn parse_xmltv(text: &str) -> Result<Imported, String> {
                 else {
                     continue;
                 };
+                if !wanted(channel, start) {
+                    continue;
+                }
                 let stop = node.attribute("stop").and_then(parse_xmltv_time).unwrap_or(start);
                 programmes.push(ImportedProgramme {
                     channel: channel.to_string(),
@@ -317,6 +356,8 @@ pub struct Merged {
     pub programmes: usize,
     /// Sources that could not be read.
     pub failures: usize,
+    /// Programmes of earlier days kept from the previous output file.
+    pub retained: usize,
 }
 
 /// Reads every source and writes the programmes that are new into `programmes_out` (as XML text).
@@ -326,10 +367,14 @@ pub struct Merged {
 ///   with more days extends the guide.
 /// - A channel that is new is added with all its programmes.
 /// - The same programme (channel and start) from two imports is written once.
+/// - A source with `only=` gives just those channels.
+/// - `retain`: (the previous output file, from, to): its programmes that start in that time, of channels that are in
+///   the new guide, are kept, so that earlier days do not vanish when the guide is updated.
 pub async fn merge(
     sources: &[ImportSource],
     own_ids: &HashSet<String>,
     own_spans: &HashMap<String, (i64, i64)>,
+    retain: Option<(&Path, i64, i64)>,
     programmes_out: &mut impl Write,
 ) -> std::io::Result<Merged> {
     let mut merged = Merged::default();
@@ -338,7 +383,9 @@ pub async fn merge(
 
     for source in sources {
         crate::progress::info(t!("Importing {url} ...", url = source.display()));
-        let imported = match fetch(source).await.and_then(into_text).and_then(|text| parse_xmltv(&text)) {
+        let wanted = |channel: &str, _start: i64| source.wants(channel);
+        let parsed = fetch(source).await.and_then(into_text).and_then(|text| parse_xmltv_with(&text, &wanted));
+        let imported = match parsed {
             Ok(imported) => imported,
             Err(e) => {
                 crate::progress::warn(t!("Import of {url} failed: {error}", url = source.display(), error = e));
@@ -349,7 +396,7 @@ pub async fn merge(
 
         let (mut new_channels, mut new_programmes) = (0usize, 0usize);
         for channel in imported.channels {
-            if !own_ids.contains(&channel.id) && added_channels.insert(channel.id.clone()) {
+            if source.wants(&channel.id) && !own_ids.contains(&channel.id) && added_channels.insert(channel.id.clone()) {
                 merged.channels.push(channel.xml);
                 new_channels += 1;
             }
@@ -377,6 +424,36 @@ pub async fn merge(
             url = source.display()
         ));
     }
+
+    // earlier days from the previous output file
+    if let Some((path, from, to)) = retain {
+        let wanted = |_: &str, start: i64| start >= from && start < to;
+        let old = std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(into_text)
+            .and_then(|text| parse_xmltv_with(&text, &wanted));
+        // no previous file (the first update) or one that cannot be read: there is nothing to keep
+        if let Ok(old) = old {
+            for programme in old.programmes {
+                let ours = own_ids.contains(&programme.channel);
+                if !ours && !added_channels.contains(&programme.channel) {
+                    continue; // a channel that is not in the new guide
+                }
+                if ours {
+                    if let Some(&(first, last)) = own_spans.get(&programme.channel) {
+                        if !(programme.start >= last || programme.stop <= first) {
+                            continue; // overlaps what the guide has now
+                        }
+                    }
+                }
+                if seen.insert((programme.channel.clone(), programme.start)) {
+                    programmes_out.write_all(programme.xml.as_bytes())?;
+                    programmes_out.write_all(b"\n")?;
+                    merged.retained += 1;
+                }
+            }
+        }
+    }
     Ok(merged)
 }
 
@@ -387,7 +464,10 @@ mod tests {
     #[test]
     fn sources_are_parsed() {
         let s = ImportSource::parse("https://example.com/guide.xml.gz").unwrap();
-        assert_eq!(s, ImportSource { url: "https://example.com/guide.xml.gz".into(), key: None, insecure: false });
+        assert_eq!(
+            s,
+            ImportSource { url: "https://example.com/guide.xml.gz".into(), key: None, insecure: false, only: Vec::new() }
+        );
 
         let s = ImportSource::parse("sftp://me@host/epg.xml  key=/home/me/.ssh/id_ed25519 insecure").unwrap();
         assert_eq!(s.key.as_deref(), Some("/home/me/.ssh/id_ed25519"));
@@ -401,7 +481,7 @@ mod tests {
 
     #[test]
     fn addresses_are_understood() {
-        let kind = |u: &str| ImportSource { url: u.into(), key: None, insecure: false }.kind().unwrap();
+        let kind = |u: &str| ImportSource { url: u.into(), key: None, insecure: false, only: Vec::new() }.kind().unwrap();
         assert_eq!(kind("file:///srv/epg.xml"), Kind::File(PathBuf::from("/srv/epg.xml")));
         assert_eq!(kind("file://localhost/srv/my%20epg.xml"), Kind::File(PathBuf::from("/srv/my epg.xml")));
         assert_eq!(kind("/srv/epg.xml"), Kind::File(PathBuf::from("/srv/epg.xml")));
@@ -410,6 +490,15 @@ mod tests {
         assert_eq!(kind("davs://h/x.xml"), Kind::Curl("https://h/x.xml".into()));
         assert_eq!(kind("smb://h/share/x.xml"), Kind::Curl("smb://h/share/x.xml".into()));
         assert_eq!(kind("nfs://h/export/x.xml"), Kind::Nfs("nfs://h/export/x.xml".into()));
+    }
+
+    #[test]
+    fn the_logo_address_is_found_in_a_channel() {
+        let xml = r#"<channel id="x"><display-name>X</display-name><icon src="https://example.com/x.png" /></channel>"#;
+        assert_eq!(icon_src(xml).as_deref(), Some("https://example.com/x.png"));
+        assert_eq!(icon_src("<channel id='x'><icon src='a.png'/></channel>").as_deref(), Some("a.png"));
+        assert_eq!(icon_src(r#"<channel id="x"><display-name>X</display-name></channel>"#), None);
+        assert_eq!(icon_src(r#"<channel><icon src=""/></channel>"#), None);
     }
 
     #[test]
@@ -465,6 +554,78 @@ mod tests {
         assert!(parse_xmltv("<html/>").is_err());
     }
 
+    #[test]
+    fn a_source_can_name_the_channels_it_gives() {
+        assert!(ImportSource::parse("https://x/y.xml only=bbc.uk, cz-ct1-2").is_err()); // no spaces between the ids
+        let s = ImportSource::parse("https://x/y.xml only=bbc.uk,cz-ct1-2 insecure").unwrap();
+        assert_eq!(s.only, vec!["bbc.uk".to_string(), "cz-ct1-2".to_string()]);
+        assert!(s.wants("bbc.uk") && !s.wants("other"));
+        assert_eq!(ImportSource::parse(&s.to_line()).unwrap(), s);
+        assert!(ImportSource::parse("https://x/y.xml").unwrap().wants("anything"));
+    }
+
+    #[tokio::test]
+    async fn only_the_chosen_channels_are_imported() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-import-only", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("one.xml");
+        std::fs::write(&file, SAMPLE).unwrap();
+
+        let source = ImportSource::parse(&format!("{} only=cz-ct1-2", file.display())).unwrap();
+        let mut out = Vec::new();
+        // nothing of our own: CT1 is new from this source, BBC is not wanted
+        let merged = merge(&[source], &HashSet::new(), &HashMap::new(), None, &mut out).await.unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(merged.channels.len(), 1);
+        assert!(merged.channels[0].contains("cz-ct1-2"));
+        assert!(!text.contains("<title>News</title>"));
+        assert!(text.contains("Already there") && text.contains("Extends"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn earlier_days_are_kept_from_the_previous_file() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-import-keep", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("old.xml");
+        std::fs::write(
+            &old,
+            r#"<tv>
+  <channel id="cz-ct1-2"><display-name>ČT1</display-name></channel>
+  <channel id="gone"><display-name>Gone</display-name></channel>
+  <programme start="20261027200000 +0100" stop="20261027210000 +0100" channel="cz-ct1-2"><title>Two days ago</title></programme>
+  <programme start="20261025200000 +0100" stop="20261025210000 +0100" channel="cz-ct1-2"><title>Too old</title></programme>
+  <programme start="20261028200000 +0100" stop="20261028210000 +0100" channel="gone"><title>Not in the new guide</title></programme>
+  <programme start="20261029200000 +0100" stop="20261029210000 +0100" channel="cz-ct1-2"><title>Today, already in the new data</title></programme>
+</tv>"#,
+        )
+        .unwrap();
+
+        let today = parse_xmltv_time("20261029000000 +0100").unwrap();
+        let from = today - 3 * 86_400; // keep 3 days
+        let own_ids: HashSet<String> = ["cz-ct1-2".to_string()].into();
+        let own_spans: HashMap<String, (i64, i64)> =
+            [("cz-ct1-2".to_string(), (today + 72_000, today + 79_200))].into(); // today 20:00-22:00
+        let mut out = Vec::new();
+        let merged = merge(&[], &own_ids, &own_spans, Some((old.as_path(), from, today)), &mut out).await.unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(merged.retained, 1);
+        assert!(text.contains("Two days ago"));
+        assert!(!text.contains("Too old")); // before the days to keep
+        assert!(!text.contains("Not in the new guide")); // the channel is not in the new guide
+        assert!(!text.contains("Today")); // today's programmes come from the new data
+
+        // no previous file: nothing to keep, no failure
+        let mut out = Vec::new();
+        let merged = merge(&[], &own_ids, &own_spans, Some((dir.join("missing.xml").as_path(), from, today)), &mut out)
+            .await
+            .unwrap();
+        assert_eq!(merged.retained, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn imports_are_merged_around_the_guides_own_programmes() {
         let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-import", std::process::id()));
@@ -491,7 +652,7 @@ mod tests {
             ImportSource::parse("/nonexistent/missing.xml").unwrap(),
         ];
         let mut out = Vec::new();
-        let merged = merge(&sources, &own_ids, &own_spans, &mut out).await.unwrap();
+        let merged = merge(&sources, &own_ids, &own_spans, None, &mut out).await.unwrap();
         let text = String::from_utf8(out).unwrap();
 
         // BBC is new: added with its two programmes. CT1 is the guide's: only the programme after its span.

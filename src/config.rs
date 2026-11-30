@@ -329,6 +329,20 @@ pub fn parse(text: &str) -> Result<Options, String> {
                 o.ui.genre_colors.push(GenreColor { keyword: keyword.to_string(), color: color.to_string() });
             }
             "import" => o.imports.push(crate::import::ImportSource::parse(value).map_err(|m| at(number, m))?),
+            "use_server" => o.use_server = flag("use_server")?,
+            "cache_pictures" => o.cache_pictures = flag("cache_pictures")?,
+            "keep_days" => o.keep_days = crate::parse_range("keep_days", value, 0, 60).map_err(|m| at(number, m))?,
+            "picture_cache_days" => {
+                o.picture_cache_days =
+                    crate::parse_range("picture_cache_days", value, 1, 365).map_err(|m| at(number, m))?
+            }
+            "download_images" => {
+                let value = value.to_ascii_lowercase();
+                if !["off", "logos", "all"].contains(&value.as_str()) {
+                    return Err(at(number, "download_images must be off, logos or all.".to_string()));
+                }
+                o.download_images = value;
+            }
             "post_command" => o.post_command = value.to_string(),
             "upload_after_update" => o.upload.enabled = flag("upload_after_update")?,
             "upload_protocol" => {
@@ -428,9 +442,14 @@ pub fn to_text(o: &Options) -> String {
     }
 
     let _ = writeln!(s, "\n# After an update. {{file}} in the command is the output file.");
+    let _ = writeln!(s, "use_server = {}", o.use_server);
     for source in &o.imports {
         let _ = writeln!(s, "import = {}", source.to_line());
     }
+    let _ = writeln!(s, "keep_days = {}", o.keep_days);
+    let _ = writeln!(s, "cache_pictures = {}", o.cache_pictures);
+    let _ = writeln!(s, "picture_cache_days = {}", o.picture_cache_days);
+    let _ = writeln!(s, "download_images = {}", o.download_images);
     let _ = writeln!(s, "post_command = {}", o.post_command);
     let _ = writeln!(s, "\n# Upload (needs curl). Leave upload_password empty to use $RXMLTV_UPLOAD_PASSWORD.");
     let _ = writeln!(s, "upload_after_update = {}", o.upload.enabled);
@@ -525,8 +544,23 @@ pub fn command_line(o: &Options) -> String {
     if o.upload.enabled {
         parts.push("--upload".to_string());
     }
+    if !o.use_server {
+        parts.push("--no-server".to_string());
+    }
     for source in &o.imports {
         parts.push(format!("--import {}", quote(&source.to_line())));
+    }
+    if o.keep_days != d.keep_days {
+        parts.push(format!("--keep-days {}", o.keep_days));
+    }
+    if o.download_images != d.download_images {
+        parts.push(format!("--download-images {}", o.download_images));
+    }
+    if !o.cache_pictures {
+        parts.push("--no-picture-cache".to_string());
+    }
+    if o.picture_cache_days != d.picture_cache_days {
+        parts.push(format!("--picture-cache-days {}", o.picture_cache_days));
     }
     if !o.post_command.trim().is_empty() {
         parts.push(format!("--post-command {}", quote(o.post_command.trim())));
@@ -707,6 +741,27 @@ mod tests {
     }
 
     #[test]
+    fn keep_days_and_picture_cache_settings_are_saved() {
+        let mut o = Options::default();
+        assert_eq!((o.use_server, o.keep_days, o.cache_pictures, o.picture_cache_days), (true, 0, true, 7));
+        assert_eq!(o.download_images, "off");
+        o.use_server = false;
+        o.keep_days = 3;
+        o.cache_pictures = false;
+        o.picture_cache_days = 30;
+        o.download_images = "all".to_string();
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!((back.use_server, back.keep_days, back.cache_pictures, back.picture_cache_days), (false, 3, false, 30));
+        assert_eq!(back.download_images, "all");
+        let line = command_line(&o);
+        for part in ["--no-server", "--keep-days 3", "--download-images all", "--no-picture-cache", "--picture-cache-days 30"] {
+            assert!(line.contains(part), "{line}");
+        }
+        assert!(parse("keep_days = 61").is_err());
+        assert!(parse("download_images = some").is_err());
+    }
+
+    #[test]
     fn picture_settings_are_saved() {
         let mut o = Options::default();
         assert_eq!((o.ui.graphics.as_str(), o.ui.show_logos, o.ui.show_pictures), ("auto", true, true));
@@ -728,6 +783,11 @@ mod tests {
         assert_eq!(back.imports, o.imports);
         assert!(command_line(&o).contains("--import https://example.com/epg.xml.gz"));
         assert!(parse("import = gopher://x/y").unwrap_err().contains("line 1"));
+
+        // the channels chosen from a source are saved with it
+        o.imports[0].only = vec!["a".to_string(), "b".to_string()];
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!(back.imports[0].only, vec!["a".to_string(), "b".to_string()]);
     }
 
     #[test]

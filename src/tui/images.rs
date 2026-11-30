@@ -9,7 +9,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -97,146 +96,13 @@ struct Shared {
     unreported: Option<String>,
 }
 
+use crate::imagecache::{self, Kind};
+
 #[derive(Clone)]
 pub struct ImageStore {
     shared: Arc<Mutex<Shared>>,
-    sender: mpsc::Sender<String>,
-}
-
-fn cache_name(url: &str) -> String {
-    // FNV-1a: a short stable name for the file
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in url.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
-}
-
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) rxmltv";
-
-/// The last line a program wrote to its error output.
-fn last_line(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tool {
-    Curl,
-    Wget,
-}
-
-struct Failure {
-    /// The program is not installed.
-    missing: bool,
-    /// The secure connection could not be made (as opposed to "not found", a time-out ...).
-    tls: bool,
-    message: String,
-}
-
-/// Is this a failure to set up TLS? curl exits with 35 for a failed handshake; wget with 5 for a TLS problem.
-fn is_tls_failure(tool: Tool, code: Option<i32>, message: &str) -> bool {
-    let text = message.to_ascii_lowercase();
-    (tool == Tool::Curl && code == Some(35))
-        || (tool == Tool::Wget && code == Some(5))
-        || text.contains("tls")
-        || text.contains("ssl")
-        || text.contains("dh key")
-}
-
-/// One download with one program. `relaxed`: allow older, weaker TLS parameters (OpenSSL security level 1), which some
-/// sites that serve public pictures still need; the certificate is still checked.
-fn run_tool(tool: Tool, url: &str, relaxed: bool) -> Result<Vec<u8>, Failure> {
-    let mut command = match tool {
-        Tool::Curl => {
-            let mut c = Command::new("curl");
-            c.args(["-q", "-sS", "-fL", "--max-time", "30", "--max-filesize", "8000000", "-A", USER_AGENT]);
-            if relaxed {
-                c.args(["--ciphers", "DEFAULT@SECLEVEL=1"]);
-            }
-            c.args(["--", url]);
-            c
-        }
-        Tool::Wget => {
-            if relaxed {
-                // wget has no such option
-                return Err(Failure { missing: false, tls: false, message: String::new() });
-            }
-            let mut c = Command::new("wget");
-            c.args(["-q", "-O", "-", "--timeout=30", "-U", USER_AGENT, "--", url]);
-            c
-        }
-    };
-    let name = if tool == Tool::Curl { "curl" } else { "wget" };
-
-    match command.stdin(Stdio::null()).output() {
-        Ok(output) if output.status.success() && !output.stdout.is_empty() => Ok(output.stdout),
-        Ok(output) => {
-            let why = last_line(&output.stderr);
-            let message = if why.is_empty() { format!("{name} stopped with {}", output.status) } else { why };
-            Err(Failure { missing: false, tls: is_tls_failure(tool, output.status.code(), &message), message })
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Err(Failure { missing: true, tls: false, message: format!("{name} is not installed") })
-        }
-        Err(e) => Err(Failure { missing: false, tls: false, message: format!("cannot run {name}: {e}") }),
-    }
-}
-
-/// Tries a download; when the secure connection fails, again with weaker TLS parameters, and then over plain http.
-fn attempts(tool: Tool, url: &str) -> Result<Vec<u8>, Failure> {
-    let failure = match run_tool(tool, url, false) {
-        Ok(bytes) => return Ok(bytes),
-        Err(failure) => failure,
-    };
-    if failure.missing || !failure.tls {
-        return Err(failure);
-    }
-    if let Ok(bytes) = run_tool(tool, url, true) {
-        return Ok(bytes);
-    }
-    if let Some(rest) = url.strip_prefix("https://") {
-        if let Ok(bytes) = run_tool(tool, &format!("http://{rest}"), false) {
-            return Ok(bytes);
-        }
-    }
-    Err(failure)
-}
-
-/// Downloads with curl, or with wget if there is no curl.
-fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    for tool in [Tool::Curl, Tool::Wget] {
-        match attempts(tool, url) {
-            Err(failure) if failure.missing => continue, // not installed: the other program
-            result => return result.map_err(|failure| failure.message),
-        }
-    }
-    Err("neither curl nor wget is installed (install curl to see pictures)".to_string())
-}
-
-/// The bytes of the picture: from the cache, or downloaded and kept.
-fn download(dir: &Path, url: &str) -> Result<Vec<u8>, String> {
-    let file = dir.join(cache_name(url));
-    if let Ok(bytes) = std::fs::read(&file) {
-        if !bytes.is_empty() {
-            return Ok(bytes);
-        }
-    }
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(format!("not a web address: {url}"));
-    }
-    let bytes = fetch_bytes(url)?;
-    let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::write(&file, &bytes);
-    Ok(bytes)
-}
-
-/// Notes a failure in `errors.log` next to the pictures, so that it can be looked up.
-fn log_failure(dir: &Path, url: &str, why: &str) {
-    let _ = std::fs::create_dir_all(dir);
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("errors.log")) {
-        let _ = writeln!(file, "{url}  {why}");
-    }
+    /// (address, logo or programme picture, keep it on disk)
+    sender: mpsc::Sender<(String, Kind, bool)>,
 }
 
 /// Decodes, shrinks to at most 256 pixels and encodes as PNG: (width, height, png).
@@ -249,26 +115,27 @@ fn prepare(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 }
 
 impl ImageStore {
-    /// Starts the worker threads; `dir` is where downloaded pictures are kept.
-    pub fn start(dir: PathBuf) -> ImageStore {
-        let (sender, receiver) = mpsc::channel::<String>();
+    /// Starts the worker threads; `cache_dir` is the cache folder, the pictures are kept in `images/` in it.
+    pub fn start(cache_dir: PathBuf) -> ImageStore {
+        let (sender, receiver) = mpsc::channel::<(String, Kind, bool)>();
         let receiver = Arc::new(Mutex::new(receiver));
         let shared = Arc::new(Mutex::new(Shared { next_id: 100, ..Shared::default() }));
 
         for _ in 0..3 {
             let receiver = receiver.clone();
             let shared = shared.clone();
-            let dir = dir.clone();
+            let cache_dir = cache_dir.clone();
             std::thread::spawn(move || loop {
-                let url = match receiver.lock() {
+                let request = match receiver.lock() {
                     Ok(receiver) => receiver.recv(),
                     Err(_) => return,
                 };
-                let Ok(url) = url else { return };
+                let Ok((url, kind, keep)) = request else { return };
 
-                let result = download(&dir, &url).and_then(|bytes| prepare(&bytes));
+                let folder = imagecache::folder(&cache_dir, kind);
+                let result = imagecache::download(&folder, &url, keep).and_then(|bytes| prepare(&bytes));
                 if let Err(why) = &result {
-                    log_failure(&dir, &url, why);
+                    imagecache::log_failure(&cache_dir, &url, why);
                 }
                 let Ok(mut state) = shared.lock() else { return };
                 state.queued.remove(&url);
@@ -288,8 +155,8 @@ impl ImageStore {
         ImageStore { shared, sender }
     }
 
-    /// The picture if it is ready; otherwise it is fetched in the background.
-    pub fn get(&self, url: &str) -> Lookup {
+    /// The picture if it is ready; otherwise it is fetched in the background (and kept on disk if `keep`).
+    pub fn get(&self, url: &str, kind: Kind, keep: bool) -> Lookup {
         let Ok(mut state) = self.shared.lock() else { return Lookup::Failed };
         if let Some(picture) = state.ready.get(url) {
             return Lookup::Ready(picture.clone());
@@ -297,7 +164,7 @@ impl ImageStore {
         if state.failed.contains(url) {
             return Lookup::Failed;
         }
-        if state.queued.insert(url.to_string()) && self.sender.send(url.to_string()).is_err() {
+        if state.queued.insert(url.to_string()) && self.sender.send((url.to_string(), kind, keep)).is_err() {
             return Lookup::Failed;
         }
         Lookup::Pending
@@ -337,6 +204,8 @@ pub struct ImageLayer {
     setting: String,
     protocol: Option<Protocol>,
     cache_dir: PathBuf,
+    /// Keep programme pictures on disk (logos always are).
+    cache_pictures: bool,
     store: Option<ImageStore>,
     wanted: Vec<(Placement, Arc<Picture>)>,
     shown: Vec<Placement>,
@@ -351,6 +220,7 @@ impl ImageLayer {
             setting: String::new(),
             protocol: None,
             cache_dir: PathBuf::new(),
+            cache_pictures: true,
             store: None,
             wanted: Vec::new(),
             shown: Vec::new(),
@@ -361,7 +231,8 @@ impl ImageLayer {
     }
 
     /// Applies the setting ("auto", "kitty", "iterm2", "off") and where pictures are cached.
-    pub fn configure(&mut self, setting: &str, cache_dir: &Path) {
+    pub fn configure(&mut self, setting: &str, cache_dir: &Path, cache_pictures: bool) {
+        self.cache_pictures = cache_pictures;
         if setting != self.setting {
             self.setting = setting.to_string();
             self.protocol = resolve(setting);
@@ -393,12 +264,13 @@ impl ImageLayer {
         self.wanted.clear();
     }
 
-    pub fn lookup(&mut self, url: &str) -> Lookup {
+    pub fn lookup(&mut self, url: &str, kind: Kind) -> Lookup {
         if !self.active() {
             return Lookup::Failed;
         }
-        let dir = self.cache_dir.join("images");
-        self.store.get_or_insert_with(|| ImageStore::start(dir)).get(url)
+        let keep = kind == Kind::Logo || self.cache_pictures;
+        let dir = self.cache_dir.clone();
+        self.store.get_or_insert_with(|| ImageStore::start(dir)).get(url, kind, keep)
     }
 
     /// Wants a picture at (x, y), as large as fits in the box, keeping its shape.
@@ -549,17 +421,6 @@ mod tests {
     }
 
     #[test]
-    fn tls_failures_are_told_from_other_failures() {
-        let dh = "curl: (35) TLS connect error: error:0A00018A:SSL routines::dh key too small";
-        assert!(is_tls_failure(Tool::Curl, Some(35), dh));
-        assert!(is_tls_failure(Tool::Curl, None, dh));
-        assert!(is_tls_failure(Tool::Wget, Some(5), "ERROR: cannot verify"));
-        // not found, forbidden, a time-out: weaker TLS would not help
-        assert!(!is_tls_failure(Tool::Curl, Some(22), "curl: (22) The requested URL returned error: 404"));
-        assert!(!is_tls_failure(Tool::Curl, Some(28), "curl: (28) Connection timed out after 30002 milliseconds"));
-    }
-
-    #[test]
     fn base64_matches_the_standard() {
         assert_eq!(base64(b""), "");
         assert_eq!(base64(b"M"), "TQ==");
@@ -575,7 +436,7 @@ mod tests {
     #[test]
     fn kitty_pictures_are_sent_once_and_only_redrawn_when_they_change() {
         let mut layer = ImageLayer::new();
-        layer.configure("kitty", Path::new("/tmp"));
+        layer.configure("kitty", Path::new("/tmp"), true);
         let mut out: Vec<u8> = Vec::new();
 
         layer.begin_frame();
@@ -612,7 +473,7 @@ mod tests {
     #[test]
     fn iterm2_pictures_carry_their_data_and_are_blanked_when_removed() {
         let mut layer = ImageLayer::new();
-        layer.configure("iterm2", Path::new("/tmp"));
+        layer.configure("iterm2", Path::new("/tmp"), true);
         let mut out: Vec<u8> = Vec::new();
         layer.begin_frame();
         layer.want_picture(picture(9), 0, 0, 3, 1);
@@ -629,7 +490,7 @@ mod tests {
     #[test]
     fn no_protocol_no_pictures() {
         let mut layer = ImageLayer::new();
-        layer.configure("off", Path::new("/tmp"));
+        layer.configure("off", Path::new("/tmp"), true);
         let mut out: Vec<u8> = Vec::new();
         layer.begin_frame();
         assert!(!layer.active());

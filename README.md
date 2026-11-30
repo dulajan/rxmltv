@@ -69,6 +69,11 @@ rxmltv [options]
 | `--lang <en\|cs\|sk>` | Language of the interface (default: from `LC_ALL` / `LANG`, else English) |
 | `--service` | Run as a service, without the terminal UI: update at the times in `update_times`, send Apprise notifications, share over HTTP if `service_serve` is on (see below and `docs/SERVICE.md`) |
 | `--import <source>` | Merge another XMLTV file into the guide; repeat it for several (see "Importing other XMLTV files") |
+| `--no-server` | Do not download from the server: the guide is made from the `--import` sources only |
+| `--keep-days <n>` | Keep the programmes of the last `n` days (0 to 60) from the previous output file (default 0) |
+| `--download-images <off\|logos\|all>` | Right after the update download the channel logos, or the logos and the programme pictures, into the cache (default `off`) |
+| `--no-picture-cache` | Do not keep programme pictures on disk (logos are always kept) |
+| `--picture-cache-days <n>` | Delete cached programme pictures older than `n` days at an update (default 7) |
 | `--serve` | After the update, share the output file over HTTP until stopped with Ctrl+C (see below) |
 | `--no-update` | With `--serve`: do not update first, just share the existing file |
 | `--port <n>` | The port of the HTTP server (default 8080) |
@@ -160,14 +165,9 @@ The generated guide (`--output`, default `xmltv.xml`) is written where you say. 
 folder by an earlier version is still used when `~/.rxmltv/rxmltv.conf` does not exist. The old default cache
 `data/cache/` is no longer used; delete it if it is still there.
 
-| | |
-|---|---|
-| **Guide**, list layout | **Guide**, grid layout |
-| ![The Guide tab in list layout: channels, one day of programmes, and details](docs/tui-guide.png) | ![The Guide tab in grid layout: one column per channel, details below](docs/tui-grid.png) |
-| **Favorites** | **Settings** |
-| ![The Favorites tab: favorite shows and their next airings](docs/tui-favorites.png) | ![The Settings tab: the updater's options as a menu](docs/tui-settings.png) |
-| **Update** | **Upload** |
-| ![The Update tab: progress bar, file counters and log](docs/tui-update.png) | ![The Upload tab: target, progress bar and log](docs/tui-upload.png) |
+| **Guide**, list layout: logos, details and the picture | **Guide**, grid layout | **Settings** |
+|---|---|---|
+| ![The Guide tab in list layout, with channel logos and the picture of the programme](docs/screenshot-guide.jpg) | ![The Guide tab in grid layout: one column per channel, details and picture below](docs/screenshot-grid.jpg) | ![The Settings tab: the options as a menu in groups](docs/screenshot-settings.jpg) |
 
 Seven tabs (`1`-`7` or F1-F7; `?` shows all keys; `q` quits):
 
@@ -278,6 +278,13 @@ inside tmux or screen, and in terminals without graphics, nothing changes. Logos
 (Settings > Channel logos, Programme pictures; `show_logos`, `show_pictures`). Pictures are not shown in the grid layout, and
 Sixel is not supported.
 
+The pictures live in `<cache>/images/logos` and `<cache>/images/pictures`. **Settings > Keep programme pictures on disk**
+(`cache_pictures`) decides whether programme pictures are kept (off: fetched when shown, not saved; logos are always kept).
+**Settings > Download images after update** (`download_images`, `--download-images`) fetches the logos, or the logos and the
+pictures of the programmes from yesterday on, into the cache right after an update, so that they show at once. At each update
+the cache is tidied: logos of channels that are no longer in the guide and programme pictures older than **Delete pictures
+older than (days)** (`picture_cache_days`, default 7) are deleted. `--purge-cache` removes all pictures too.
+
 #### Running as a service
 
 `rxmltv --service` runs without the terminal UI until it is stopped. It updates the guide at the times in
@@ -331,7 +338,9 @@ whatever the name):
 | `nfs://host/export/file.xml` | `nfs-cat` from `libnfs-utils` |
 | `file:///path/file.xml` or a plain path | read directly |
 
-After the address come optional words: `key=PATH` (SSH key for sftp) and `insecure` (skip certificate and host-key checks).
+After the address come optional words: `key=PATH` (SSH key for sftp), `insecure` (skip certificate and host-key checks) and
+`only=id,id` (take just these channels from the file, ids separated by commas without spaces; in the terminal UI press `c`
+in the source list: the channels of the file are read and shown with check boxes, which you can filter with `/`).
 A user name and password go in the address, `ftp://user:password@host/epg.xml`; they are hidden in messages and a settings
 file that holds one gets mode 600. Examples:
 
@@ -344,6 +353,13 @@ adds only the days they do not cover (so an import with more days extends the gu
 its programmes; the same programme from two sources is written once. A source that cannot be read is skipped with a message
 and the exit code is 3; the guide is still written. In the terminal UI the editor tests a source (`t`) and shows how many
 channels and programmes it holds.
+
+**Only imports.** `--no-server` (Settings > Download from the server) skips the server completely, so the guide is made from the
+imported sources alone: the channels you choose with `only=` and their programmes. At least one `--import` is needed.
+
+**Earlier days.** The server gives programmes from today on. `--keep-days <n>` (Settings > Keep previous days, up to 60) keeps the
+programmes of the last `n` days from the previous output file when the guide is updated, so that the days that have passed stay
+in the file (only for channels that are in the new guide; the file is read before it is replaced).
 
 #### After an update: command and upload
 
@@ -371,7 +387,7 @@ If either fails, the guide is still written and the exit code is 3.
 
 The settings file is plain text, one `key = value` per line: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, repeated `channel`, the yes/no options `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, repeated `import`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, repeated `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` or `grid`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
 `upload_*` settings (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

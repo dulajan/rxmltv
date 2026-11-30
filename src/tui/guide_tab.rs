@@ -18,6 +18,7 @@ use crate::config::UiOptions;
 use crate::guide::{self, Guide, GuideChannel, GuideProgramme};
 use std::collections::HashSet;
 use super::images::{ImageLayer, Lookup};
+use crate::imagecache::Kind;
 use crate::notify::{Repeat, Scope};
 use crate::store::{self, title_key, Favorites};
 use crate::t;
@@ -973,7 +974,7 @@ impl GuideTab {
             let rows = list_area.height.saturating_sub(2) as usize;
             for row in 0..rows {
                 let Some(&index) = self.visible.get(offset + row) else { break };
-                if let Some(Lookup::Ready(picture)) = g.channels[index].logo.as_deref().map(|url| images.lookup(url)) {
+                if let Some(Lookup::Ready(picture)) = g.channels[index].logo.as_deref().map(|url| images.lookup(url, Kind::Logo)) {
                     // border (1) + the marker of the selected row (2) + the country code
                     let x = list_area.x + 3 + code_width as u16;
                     images.want_picture(picture, x, list_area.y + 1 + row as u16, 3, 1);
@@ -1278,7 +1279,7 @@ impl GuideTab {
         // a picture of the programme in the upper right corner, when the guide has one and the terminal can show it
         let lookup = match self.selected_programme().and_then(|(_, p)| p.picture.clone()) {
             Some(url) if ui.show_pictures && images.active() && area.width >= 60 && area.height >= 5 => {
-                Some(images.lookup(&url))
+                Some(images.lookup(&url, Kind::Picture))
             }
             _ => None,
         };

@@ -715,7 +715,11 @@ impl App {
     fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
         self.images.begin_frame();
-        self.images.configure(&self.opts.ui.graphics, &crate::util::expand_home(&self.opts.cache_dir));
+        self.images.configure(
+            &self.opts.ui.graphics,
+            &crate::util::expand_home(&self.opts.cache_dir),
+            self.opts.cache_pictures,
+        );
         let tab_titles = [
             format!("1 {}", t!("Guide")),
             format!("2 {}", t!("Favorites")),

@@ -32,7 +32,7 @@ jobs:
           out=_site
           mkdir -p "$out/man" "$out/docs"
           cp -r site/* "$out/"
-          cp docs/*.png "$out/docs/"
+          cp docs/*.jpg "$out/docs/"
 
           # Markdown to HTML with the same look as the landing page
           page() { # markdown file, output file, title

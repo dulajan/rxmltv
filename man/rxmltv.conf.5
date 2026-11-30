@@ -29,10 +29,25 @@ Channel groups, comma\-separated.
 One individual channel, \fBid\fR or \fBid=newid\fR; repeat the line.
 .TP
 .B import
-A source to merge into the guide: \fBURL [key=PATH] [insecure]\fR; repeat the line. See \fB\-\-import\fR.
+A source to merge into the guide: \fBURL [key=PATH] [insecure] [only=id,id]\fR; repeat the line. See \fB\-\-import\fR.
+.TP
+.B use_server
+false: do not download from the server, the guide is made from the imports only.
+.TP
+.B keep_days
+Earlier days to keep from the previous output file, 0 to 60.
 .TP
 .B clean_cache, compress_cache, refresh_channels, retry_missing
 Cache handling, true or false.
+.TP
+.B cache_pictures
+Keep programme pictures on disk (logos always are).
+.TP
+.B picture_cache_days
+Delete cached programme pictures older than this many days at an update.
+.TP
+.B download_images
+off, logos or all: download pictures right after an update.
 .SS Guide file
 .TP
 .B strip_hd_tv, keep_title_numbers, keep_empty_channels, no_images

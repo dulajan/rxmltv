@@ -70,6 +70,11 @@ rxmltv [voľby]
 | `--lang <en\|cs\|sk>` | Jazyk rozhrania (predvolene: podľa `LC_ALL` / `LANG`, inak angličtina) |
 | `--service` | Beh ako služba bez terminálového rozhrania: aktualizuje v časoch z `update_times`, posiela oznámenia cez Apprise a zdieľa cez HTTP, ak je zapnuté `service_serve` (pozri nižšie a `docs/SERVICE.md`) |
 | `--import <zdroj>` | Zlúči do programu ďalší súbor XMLTV; dá sa opakovať (pozri „Import ďalších súborov XMLTV“) |
+| `--no-server` | Nesťahovať zo servera: program sa vytvorí len zo zdrojov `--import` |
+| `--keep-days <n>` | Ponechať relácie posledných `n` dní (0 až 60) z predchádzajúceho výstupného súboru (predvolene 0) |
+| `--download-images <off\|logos\|all>` | Hneď po aktualizácii stiahnuť do vyrovnávacej pamäte loga staníc, alebo loga aj obrázky relácií (predvolene `off`) |
+| `--no-picture-cache` | Neukladať obrázky relácií na disk (loga sa ukladajú vždy) |
+| `--picture-cache-days <n>` | Pri aktualizácii zmazať obrázky relácií vo vyrovnávacej pamäti staršie ako `n` dní (predvolene 7) |
 | `--serve` | Po aktualizácii zdieľať výstupný súbor cez HTTP, kým nestlačíte Ctrl+C (pozri nižšie) |
 | `--no-update` | S `--serve`: neaktualizovať, len zdieľať existujúci súbor |
 | `--port <n>` | Port servera HTTP (predvolene 8080) |
@@ -161,14 +166,9 @@ Vygenerovaný program (`--output`, predvolene `xmltv.xml`) sa zapíše tam, kam 
 v aktuálnom priečinku staršou verziou sa naďalej používa, ak `~/.rxmltv/rxmltv.conf` neexistuje. Stará predvolená
 vyrovnávacia pamäť `data/cache/` sa už nepoužíva; ak tam ešte je, zmažte ju.
 
-| | |
-|---|---|
-| **Program**, rozloženie zoznam | **Program**, rozloženie mriežka |
-| ![Karta Program v rozložení zoznam: stanice, relácie jedného dňa a podrobnosti](docs/tui-guide.png) | ![Karta Program v rozložení mriežka: jeden stĺpec na stanicu, dole podrobnosti](docs/tui-grid.png) |
-| **Obľúbené** | **Nastavenia** |
-| ![Karta Obľúbené: obľúbené relácie a ich najbližšie vysielanie](docs/tui-favorites.png) | ![Karta Nastavenia: voľby aktualizácie ako ponuka](docs/tui-settings.png) |
-| **Aktualizácia** | **Nahrávanie** |
-| ![Karta Aktualizácia: ukazovateľ priebehu, počítadlá súborov a záznam](docs/tui-update.png) | ![Karta Nahrávanie: cieľ, ukazovateľ priebehu a záznam](docs/tui-upload.png) |
+| **Program**, rozloženie zoznam: loga, podrobnosti a obrázok | **Program**, rozloženie mriežka | **Nastavenia** |
+|---|---|---|
+| ![Karta Program v rozložení zoznam s logami staníc a obrázkom relácie](docs/screenshot-guide.jpg) | ![Karta Program v rozložení mriežka: jeden stĺpec na stanicu, dole podrobnosti a obrázok](docs/screenshot-grid.jpg) | ![Karta Nastavenia: voľby ako ponuka v skupinách](docs/screenshot-settings.jpg) |
 
 (Snímky obrazovky ukazujú anglické rozhranie.)
 
@@ -278,6 +278,13 @@ Terminál sa pozná z jeho prostredia (Nastavenia > Grafika v termináli: `auto`
 (Nastavenia > Loga staníc, Obrázky relácií; `show_logos`, `show_pictures`). V mriežke sa obrázky nezobrazujú a Sixel
 nie je podporovaný.
 
+Obrázky sú v `<cache>/images/logos` a `<cache>/images/pictures`. **Nastavenia > Ukladať obrázky relácií na disk** (`cache_pictures`)
+určuje, či sa obrázky relácií ukladajú (vypnuté: stiahnu sa pri zobrazení a neuložia sa; loga sa ukladajú vždy). **Nastavenia > Stiahnuť
+obrázky po aktualizácii** (`download_images`, `--download-images`) hneď po aktualizácii stiahne do vyrovnávacej pamäte loga, alebo loga a
+obrázky relácií od včerajška ďalej, aby sa zobrazili okamžite. Pri každej aktualizácii sa vyrovnávacia pamäť upratuje: zmažú sa loga staníc,
+ktoré už nie sú v programe, a obrázky relácií staršie ako **Zmazať obrázky staršie ako (dní)** (`picture_cache_days`, predvolene 7).
+`--purge-cache` odstráni aj všetky obrázky.
+
 #### Beh ako služba
 
 `rxmltv --service` beží bez terminálového rozhrania, kým ho nezastavíte. Aktualizuje program v časoch z `update_times`
@@ -331,7 +338,9 @@ zlúčia ďalšie súbory XMLTV do programu, ktorý rxmltv zapisuje. Zdroj je ad
 | `nfs://host/export/subor.xml` | `nfs-cat` z `libnfs-utils` |
 | `file:///cesta/subor.xml` alebo obyčajná cesta | priamo |
 
-Za adresou môžu byť slová `key=CESTA` (kľúč SSH pre sftp) a `insecure` (vynechá kontrolu certifikátu a kľúča servera).
+Za adresou môžu byť slová `key=CESTA` (kľúč SSH pre sftp), `insecure` (vynechá kontrolu certifikátu a kľúča servera) a
+`only=id,id` (vziať zo súboru len tieto stanice, id oddelené čiarkami bez medzier; v terminálovom rozhraní stlačte v zozname
+zdrojov `c`: stanice súboru sa načítajú a ukážu sa zaškrtávacími poľami, filtrovať sa dá klávesom `/`).
 Meno a heslo patria do adresy, `ftp://meno:heslo@host/epg.xml`; v správach sú skryté a súbor nastavení, ktorý heslo
 obsahuje, dostane režim 600.
 
@@ -339,6 +348,13 @@ Ako sa výsledok skladá: stanica, ktorú program už má (rovnaké XMLTV id), s
 nepokrývajú (import s viacerými dňami tak program predĺži); nová stanica sa pridá so všetkými reláciami; rovnaká relácia
 z dvoch zdrojov sa zapíše raz. Zdroj, ktorý sa nedá prečítať, sa preskočí so správou a návratový kód je 3; program sa napriek
 tomu zapíše. V terminálovom rozhraní editor zdroj vyskúša (`t`) a ukáže, koľko staníc a relácií obsahuje.
+
+**Len importy.** `--no-server` (Nastavenia > Sťahovať zo servera) server úplne preskočí, takže sa program vytvorí len z importovaných
+zdrojov: zo staníc, ktoré vyberiete pomocou `only=`, a ich relácií. Je potrebný aspoň jeden `--import`.
+
+**Skoršie dni.** Server dáva relácie od dneška. `--keep-days <n>` (Nastavenia > Ponechať skoršie dni, najviac 60) pri aktualizácii
+ponechá relácie posledných `n` dní z predchádzajúceho výstupného súboru, takže uplynuté dni v súbore zostanú (len pri staniciach, ktoré
+sú v novom programe; súbor sa číta skôr, než sa nahradí).
 
 #### Po aktualizácii: príkaz a nahrávanie
 
@@ -366,7 +382,7 @@ Ak zlyhá čokoľvek z toho, program je napriek tomu zapísaný a návratový k�
 
 Súbor nastavení je obyčajný text, jeden `kľúč = hodnota` na riadok: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, opakované `channel`, voľby áno/nie `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, opakované `import`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` alebo `sk`), voľby zobrazenia `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, opakované `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` alebo `sk`), voľby zobrazenia `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` alebo `grid`), `favorite_color`, opakované `genre_color = kľúčové slovo = farba`, a `post_command` a
 nastavenia `upload_*` (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

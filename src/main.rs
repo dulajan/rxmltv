@@ -5,6 +5,7 @@ mod fetcher;
 mod genres;
 mod groups;
 mod i18n;
+mod imagecache;
 mod import;
 mod guide;
 mod output;
@@ -64,6 +65,14 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --import <source>   Merge another XMLTV file into the guide. A source is an address (http, https, dav, ftp, ftps,
                       sftp, smb, nfs, file:// or a path; .gz is unpacked), then optionally key=PATH (sftp key) and
                       insecure. A user name and password go in the address. Repeat it for several sources
+  --no-server         Do not download from the server: the guide is made from the --import sources only
+  --keep-days <n>     Keep the programmes of the last n days (0 to 60) from the previous output file (default 0)
+  --download-images <off|logos|all>
+                      Right after the update download the channel logos, or the logos and the programme pictures,
+                      into the cache (default off); the terminal UI shows them
+  --no-picture-cache  Do not keep programme pictures on disk (logos are always kept)
+  --picture-cache-days <n>
+                      Delete cached programme pictures older than n days at an update (default 7)
   --service           Run as a service (no terminal UI): update at the times set in the settings (update_times),
                       send Apprise notifications, and share over HTTP if service_serve is on; see docs/SERVICE.md
   --serve             After the update, share the output file over HTTP until stopped (Ctrl+C)
@@ -119,6 +128,16 @@ pub struct Options {
     pub serve_bind: String,
     /// Other XMLTV files to merge into the guide that is written (--import).
     pub imports: Vec<import::ImportSource>,
+    /// Download from the server (--no-server: only the imports are used).
+    pub use_server: bool,
+    /// Programmes of this many earlier days stay in the guide when it is updated (from the previous output file).
+    pub keep_days: u32,
+    /// Keep programme pictures on disk (channel logos always are).
+    pub cache_pictures: bool,
+    /// Cached programme pictures older than this many days are deleted at an update.
+    pub picture_cache_days: u32,
+    /// Download pictures right after an update: "off", "logos" or "all" (logos and programme pictures).
+    pub download_images: String,
     /// Run as a service: update at the set times, share over HTTP if asked, send notifications (command line only).
     pub service: bool,
     /// The times of day (minutes since midnight) the service updates at.
@@ -177,6 +196,11 @@ impl Default for Options {
             serve_port: 8080,
             serve_bind: "0.0.0.0".to_string(),
             imports: Vec::new(),
+            use_server: true,
+            keep_days: 0,
+            cache_pictures: true,
+            picture_cache_days: 7,
+            download_images: "off".to_string(),
             service: false,
             update_times: vec![4 * 60],
             service_serve: false,
@@ -401,6 +425,14 @@ pub(crate) fn parse_concurrency(name: &str, value: &str) -> Result<usize, String
     Ok(n)
 }
 
+/// A whole number from `min` to `max`.
+pub(crate) fn parse_range(name: &str, value: &str, min: u32, max: u32) -> Result<u32, String> {
+    match value.parse::<u32>() {
+        Ok(n) if (min..=max).contains(&n) => Ok(n),
+        _ => Err(t!("{name} must be a number from {min} to {max}.", name = name, min = min, max = max)),
+    }
+}
+
 pub(crate) fn parse_positive(name: &str, value: &str) -> Result<u32, String> {
     if !value.is_empty() && value.chars().all(|c| c.is_ascii_digit()) {
         if let Ok(n) = value.parse::<u32>() {
@@ -493,6 +525,19 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--no-english-genres" => o.english_genres = false,
             "--serve" => o.serve = true,
             "--service" => o.service = true,
+            "--no-server" => o.use_server = false,
+            "--no-picture-cache" => o.cache_pictures = false,
+            "--keep-days" => o.keep_days = parse_range(name, &take_value(name, inline, args, &mut i)?, 0, 60)?,
+            "--picture-cache-days" => {
+                o.picture_cache_days = parse_range(name, &take_value(name, inline, args, &mut i)?, 1, 365)?
+            }
+            "--download-images" => {
+                let value = take_value(name, inline, args, &mut i)?.to_ascii_lowercase();
+                if !["off", "logos", "all"].contains(&value.as_str()) {
+                    return Err(t!("{name} must be off, logos or all.", name = name));
+                }
+                o.download_images = value;
+            }
             "--import" => {
                 let source = import::ImportSource::parse(&take_value(name, inline, args, &mut i)?)?;
                 o.imports.push(source);
@@ -1009,6 +1054,77 @@ impl Drop for PendingTasks {
     }
 }
 
+/// After an update: removes pictures that are no longer needed from the cache (logos of channels that are not in the
+/// guide, programme pictures older than `picture_cache_days`), and downloads pictures ahead if the settings say so.
+async fn tidy_images(
+    opts: &Options,
+    cache_dir: &std::path::Path,
+    written: &[Arc<Channel>],
+    imported_channels: &[String],
+    guide_file: &std::path::Path,
+) {
+    use imagecache::Kind;
+
+    let mut logos: Vec<String> = written.iter().filter_map(|c| output::logo_url(c)).collect();
+    logos.extend(imported_channels.iter().filter_map(|xml| import::icon_src(xml)));
+    logos.sort();
+    logos.dedup();
+
+    let keep: HashSet<String> = logos.iter().map(|url| imagecache::cache_name(url)).collect();
+    let pruned = imagecache::prune(cache_dir, &keep, opts.picture_cache_days);
+    if pruned.files > 0 {
+        progress::info(t!(
+            "Removed {files} old or unused pictures from the cache, {size}.",
+            files = stats::n0(pruned.files as u64),
+            size = upload::human_size(pruned.bytes)
+        ));
+    }
+
+    if opts.download_images == "off" {
+        return;
+    }
+    let mut jobs: Vec<(Kind, String)> = logos.into_iter().map(|url| (Kind::Logo, url)).collect();
+    if opts.download_images == "all" {
+        if !opts.cache_pictures {
+            progress::info(t!("Programme pictures are not kept on disk (cache_pictures is off): only logos are downloaded."));
+        } else {
+            let path = guide_file.to_path_buf();
+            let guide = tokio::task::spawn_blocking(move || guide::load(&path).ok()).await.ok().flatten();
+            if let Some(guide) = guide {
+                let from = Utc::now().timestamp() - 86_400; // not the ones that are long over
+                let mut seen: HashSet<&str> = HashSet::new();
+                for channel in &guide.channels {
+                    for programme in &channel.programmes {
+                        if let Some(url) = programme.picture.as_deref() {
+                            if programme.start.timestamp() >= from && seen.insert(url) {
+                                jobs.push((Kind::Picture, url.to_string()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if jobs.is_empty() {
+        return;
+    }
+
+    progress::info(t!("Downloading {count} pictures ...", count = stats::n0(jobs.len() as u64)));
+    let dir = cache_dir.to_path_buf();
+    let (done, failed) = tokio::task::spawn_blocking(move || {
+        imagecache::prefetch(&dir, &jobs, 4, |done, total| {
+            progress::info(t!("Pictures: {done} of {total} ...", done = stats::n0(done as u64), total = stats::n0(total as u64)));
+        })
+    })
+    .await
+    .unwrap_or((0, 0));
+    progress::info(t!(
+        "Pictures: {done} downloaded or already there, {failed} failed.",
+        done = stats::n0(done as u64),
+        failed = stats::n0(failed as u64)
+    ));
+}
+
 async fn run(opts: Options) -> Result<u8, BoxError> {
     let cache_dir = util::expand_home(&opts.cache_dir);
     util::create_folder(&cache_dir)?;
@@ -1017,7 +1133,9 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
     let today = Utc::now().with_timezone(&tz).date_naive();
 
     if opts.purge_cache {
+        let pictures = imagecache::purge(&cache_dir);
         let report = fetcher::purge_cache(&cache_dir)?;
+        let report = fetcher::CacheReport { files: report.files + pictures.files, bytes: report.bytes + pictures.bytes };
         progress::info(t!(
             "Purged the cache: {files} files, {size}.",
             files = stats::n0(report.files as u64),
@@ -1042,6 +1160,14 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
 
     let fetcher = Arc::new(Fetcher::new(&cache_dir, opts.concurrency, opts.retry_missing, opts.compress_cache)?);
 
+    let channels = if !opts.use_server && !opts.list_groups && !opts.list_channels {
+        if opts.imports.is_empty() {
+            progress::info(t!("Nothing to do: the server is off and there are no imports."));
+            return Ok(1);
+        }
+        progress::info(t!("The server is off: the guide is made from the imports only."));
+        Vec::new()
+    } else {
     let Some(mut raw) = fetcher.get(CHANNEL_LIST_URI, CHANNEL_LIST_FILE, opts.refresh_channels, parse_channel_list).await else {
         progress::info(t!("Could not load the channel list."));
         return Ok(1);
@@ -1077,6 +1203,9 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
             return Ok(1);
         }
     }
+
+    channels
+    };
 
     progress::info(t!("{channels} channels, {days} day(s).", channels = channels.len(), days = opts.days));
     progress::begin(channels.len());
@@ -1137,7 +1266,7 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
                 }
                 stats::add_since(&stats::WRITE_MILLIS, started);
 
-                if !opts.imports.is_empty() {
+                if !opts.imports.is_empty() || opts.keep_days > 0 {
                     for p in &list {
                         if let Some(start) = import::parse_xmltv_time(&p.start) {
                             let stop = p.stop.as_deref().and_then(import::parse_xmltv_time).unwrap_or(start);
@@ -1164,17 +1293,30 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
     let imports_tmp = with_suffix(&full, ".imports.tmp");
     let _guard_imports = TempGuard(imports_tmp.clone());
     let mut merged = import::Merged::default();
-    if !opts.imports.is_empty() {
+    let merging = !opts.imports.is_empty() || opts.keep_days > 0;
+    if merging {
         let own_ids: HashSet<String> = written.iter().map(|c| c.xml_id.clone()).collect();
+        // earlier days come from the previous output file, which is replaced below
+        let midnight = tz
+            .from_local_datetime(&today.and_hms_opt(0, 0, 0).unwrap_or_default())
+            .earliest()
+            .map(|d| d.timestamp())
+            .unwrap_or(0);
+        let retain = (opts.keep_days > 0).then(|| (full.as_path(), midnight - i64::from(opts.keep_days) * 86_400, midnight));
         let mut writer = BufWriter::new(File::create(&imports_tmp)?);
-        merged = import::merge(&opts.imports, &own_ids, &spans, &mut writer).await?;
+        merged = import::merge(&opts.imports, &own_ids, &spans, retain, &mut writer).await?;
         writer.flush()?;
+        if merged.retained > 0 {
+            progress::info(t!("Kept {programmes} programmes of earlier days.", programmes = stats::n0(merged.retained as u64)));
+        }
     }
 
     let started = Instant::now();
-    let extra_programmes = if opts.imports.is_empty() { None } else { Some(imports_tmp.as_path()) };
+    let extra_programmes = if merging { Some(imports_tmp.as_path()) } else { None };
     output::assemble_output(&full, &output_tmp, &written, &programmes_tmp, &merged.channels, extra_programmes)?;
     stats::add_since(&stats::WRITE_MILLIS, started);
+
+    tidy_images(&opts, &cache_dir, &written, &merged.channels, &full).await;
 
     progress::info(t!(
         "Wrote {programmes} programmes on {channels} channels to {output} in {time}.",

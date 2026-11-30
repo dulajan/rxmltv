@@ -21,7 +21,9 @@ use crate::{config, t, Options};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Item {
     Language,
+    UseServer,
     Days,
+    KeepDays,
     Output,
     CacheDir,
     Concurrency,
@@ -30,6 +32,9 @@ enum Item {
     Imports,
     CleanCache,
     CompressCache,
+    CachePictures,
+    PictureCacheDays,
+    DownloadImages,
     StripHdTv,
     KeepTitleNumbers,
     KeepEmptyChannels,
@@ -83,9 +88,11 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 61] = [
+const ITEMS: [Item; 66] = [
     Item::Language,
+    Item::UseServer,
     Item::Days,
+    Item::KeepDays,
     Item::Output,
     Item::CacheDir,
     Item::Concurrency,
@@ -94,6 +101,9 @@ const ITEMS: [Item; 61] = [
     Item::Imports,
     Item::CleanCache,
     Item::CompressCache,
+    Item::CachePictures,
+    Item::PictureCacheDays,
+    Item::DownloadImages,
     Item::StripHdTv,
     Item::KeepTitleNumbers,
     Item::KeepEmptyChannels,
@@ -151,7 +161,12 @@ impl Item {
     fn label(self) -> &'static str {
         match self {
             Item::Language => t!("Language"),
+            Item::UseServer => t!("Download from the server"),
             Item::Days => t!("Days to download"),
+            Item::KeepDays => t!("Keep previous days"),
+            Item::CachePictures => t!("Keep programme pictures on disk"),
+            Item::PictureCacheDays => t!("Delete pictures older than (days)"),
+            Item::DownloadImages => t!("Download images after update"),
             Item::Output => t!("Output file"),
             Item::CacheDir => t!("Cache folder"),
             Item::Concurrency => t!("Parallel downloads"),
@@ -217,7 +232,12 @@ impl Item {
     fn help(self) -> &'static str {
         match self {
             Item::Language => t!("The language of the interface and of the genre names. Enter or Left/Right change it."),
+            Item::UseServer => t!("Download the guide from the server. Switch it off to make the guide from the imported XMLTV sources only."),
             Item::Days => t!("How many days to download, starting today. Left/Right change it by one."),
+            Item::KeepDays => t!("How many earlier days stay in the guide when it is updated: their programmes are taken from the previous output file (0 = none, up to 60). Left/Right change it."),
+            Item::CachePictures => t!("Keep programme pictures on disk (in the cache folder, images). Off: they are fetched when shown and not kept. Channel logos are always kept."),
+            Item::PictureCacheDays => t!("Programme pictures in the cache older than this many days are deleted at an update, and so are logos of channels that are no longer in the guide. Left/Right change it."),
+            Item::DownloadImages => t!("Download pictures right after an update: off, logos only, or logos and programme pictures. Enter or Left/Right change it."),
             Item::Output => t!("Where the XMLTV file is written. A name ending in .gz is compressed. The Guide tab reads this file."),
             Item::CacheDir => t!("Downloaded files are kept here, so later runs only fetch what is new."),
             Item::Concurrency => t!("Downloads running at the same time. Be considerate to the server. Left/Right change it by one."),
@@ -284,7 +304,7 @@ impl Item {
     fn section(self) -> Option<&'static str> {
         match self {
             Item::Language => Some(t!("General")),
-            Item::Days => Some(t!("Download")),
+            Item::UseServer => Some(t!("Download")),
             Item::CleanCache => Some(t!("Cache")),
             Item::StripHdTv => Some(t!("Guide file (XMLTV)")),
             Item::GuideLayout => Some(t!("Display")),
@@ -307,6 +327,8 @@ impl Item {
             self,
             Item::CleanCache
                 | Item::CompressCache
+                | Item::UseServer
+                | Item::CachePictures
                 | Item::StripHdTv
                 | Item::KeepTitleNumbers
                 | Item::KeepEmptyChannels
@@ -337,6 +359,8 @@ impl Item {
         matches!(
             self,
             Item::Days
+                | Item::KeepDays
+                | Item::PictureCacheDays
                 | Item::Output
                 | Item::CacheDir
                 | Item::Concurrency
@@ -370,6 +394,8 @@ fn flag_ref(item: Item, o: &mut Options) -> Option<&mut bool> {
     match item {
         Item::CleanCache => Some(&mut o.clean_cache),
         Item::CompressCache => Some(&mut o.compress_cache),
+        Item::UseServer => Some(&mut o.use_server),
+        Item::CachePictures => Some(&mut o.cache_pictures),
         Item::StripHdTv => Some(&mut o.strip_hd_tv),
         Item::KeepTitleNumbers => Some(&mut o.keep_title_numbers),
         Item::KeepEmptyChannels => Some(&mut o.keep_empty_channels),
@@ -400,6 +426,8 @@ fn flag_get(item: Item, o: &Options) -> bool {
     match item {
         Item::CleanCache => o.clean_cache,
         Item::CompressCache => o.compress_cache,
+        Item::UseServer => o.use_server,
+        Item::CachePictures => o.cache_pictures,
         Item::StripHdTv => o.strip_hd_tv,
         Item::KeepTitleNumbers => o.keep_title_numbers,
         Item::KeepEmptyChannels => o.keep_empty_channels,
@@ -430,6 +458,8 @@ fn flag_get(item: Item, o: &Options) -> bool {
 fn text_of(item: Item, o: &Options) -> String {
     match item {
         Item::Days => o.days.to_string(),
+        Item::KeepDays => o.keep_days.to_string(),
+        Item::PictureCacheDays => o.picture_cache_days.to_string(),
         Item::Output => o.output.clone(),
         Item::CacheDir => o.cache_dir.clone(),
         Item::Concurrency => o.concurrency.to_string(),
@@ -477,6 +507,16 @@ fn value_text(item: Item, o: &Options) -> String {
             0 => t!("(none)").to_string(),
             n => t!("{count} sources", count = n),
         },
+        Item::KeepDays => match o.keep_days {
+            0 => t!("none").to_string(),
+            n => t!("{count} days", count = n),
+        },
+        Item::PictureCacheDays => t!("{count} days", count = o.picture_cache_days),
+        Item::DownloadImages => match o.download_images.as_str() {
+            "logos" => t!("logos only").to_string(),
+            "all" => t!("logos and programme pictures").to_string(),
+            _ => t!("off").to_string(),
+        },
         Item::Graphics => {
             let detected = super::images::detect().map(|p| p.name()).unwrap_or("-");
             match o.ui.graphics.as_str() {
@@ -518,6 +558,8 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::ServeBind => text_of(item, o),
         Item::CleanCache
         | Item::CompressCache
+        | Item::UseServer
+        | Item::CachePictures
         | Item::StripHdTv
         | Item::KeepTitleNumbers
         | Item::KeepEmptyChannels
@@ -587,6 +629,10 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
     };
     match item {
         Item::Days => o.days = crate::parse_positive(t!("Days"), text)?,
+        Item::KeepDays => o.keep_days = crate::parse_range(t!("Keep previous days"), text, 0, 60)?,
+        Item::PictureCacheDays => {
+            o.picture_cache_days = crate::parse_range(t!("Delete pictures older than (days)"), text, 1, 365)?
+        }
         Item::Concurrency => o.concurrency = crate::parse_concurrency(t!("Parallel downloads"), text)?,
         Item::Output => {
             let output = crate::util::expand_home(&not_empty(t!("The output file name"))?).to_string_lossy().to_string();
@@ -809,6 +855,15 @@ impl SettingsTab {
     fn adjust(&mut self, o: &mut Options, delta: i64) {
         match self.selected() {
             Item::Days => o.days = (i64::from(o.days) + delta).clamp(1, 365) as u32,
+            Item::KeepDays => o.keep_days = (i64::from(o.keep_days) + delta).clamp(0, 60) as u32,
+            Item::PictureCacheDays => {
+                o.picture_cache_days = (i64::from(o.picture_cache_days) + delta).clamp(1, 365) as u32
+            }
+            Item::DownloadImages => {
+                const MODES: [&str; 3] = ["off", "logos", "all"];
+                let at = MODES.iter().position(|m| *m == o.download_images).unwrap_or(0) as i64;
+                o.download_images = MODES[(at + delta.signum()).rem_euclid(3) as usize].to_string();
+            }
             Item::Concurrency => {
                 o.concurrency = (o.concurrency as i64 + delta).clamp(1, crate::MAX_CONCURRENCY as i64) as usize
             }
@@ -856,7 +911,7 @@ impl SettingsTab {
                 self.files = Some(FilePicker::open(&o.upload.key_file));
                 Action::None
             }
-            Item::UploadProtocol | Item::GuideLayout | Item::Language | Item::NotifyRepeat | Item::NotifyScope | Item::Graphics => {
+            Item::UploadProtocol | Item::GuideLayout | Item::Language | Item::NotifyRepeat | Item::NotifyScope | Item::Graphics | Item::DownloadImages => {
                 self.adjust(o, 1);
                 Action::None
             }
