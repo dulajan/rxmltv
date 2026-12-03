@@ -329,6 +329,9 @@ pub fn parse(text: &str) -> Result<Options, String> {
                 o.ui.genre_colors.push(GenreColor { keyword: keyword.to_string(), color: color.to_string() });
             }
             "import" => o.imports.push(crate::import::ImportSource::parse(value).map_err(|m| at(number, m))?),
+            "web_ui" => o.web_ui = flag("web_ui")?,
+            "web_user" => o.web_user = text_value("web_user")?,
+            "web_password" => o.web_password = value.to_string(),
             "use_server" => o.use_server = flag("use_server")?,
             "cache_pictures" => o.cache_pictures = flag("cache_pictures")?,
             "keep_days" => o.keep_days = crate::parse_range("keep_days", value, 0, 60).map_err(|m| at(number, m))?,
@@ -404,6 +407,9 @@ pub fn to_text(o: &Options) -> String {
     let _ = writeln!(s, "english_genres = {}", o.english_genres);
     let _ = writeln!(s, "\n# Sharing the output file over HTTP (rxmltv --serve, or while the terminal UI is open)");
     let _ = writeln!(s, "tui_serve = {}", o.tui_serve);
+    let _ = writeln!(s, "web_ui = {}", o.web_ui);
+    let _ = writeln!(s, "web_user = {}", o.web_user);
+    let _ = writeln!(s, "web_password = {}", o.web_password);
     let _ = writeln!(s, "\n# Running as a service (rxmltv --service): update at these times of day, also share over HTTP");
     let times: Vec<String> = o.update_times.iter().map(|m| format_clock(*m)).collect();
     let _ = writeln!(s, "update_times = {}", times.join(", "));
@@ -477,6 +483,7 @@ pub fn save(path: &Path, o: &Options) -> io::Result<()> {
     if !o.upload.password.is_empty()
         || !o.upload.key_passphrase.is_empty()
         || !o.apprise_urls.is_empty()
+        || !o.web_password.is_empty()
         || o.imports.iter().any(|s| s.has_credentials())
     {
         // the file holds a password: only its owner may read it
@@ -546,6 +553,12 @@ pub fn command_line(o: &Options) -> String {
     }
     if !o.use_server {
         parts.push("--no-server".to_string());
+    }
+    if !o.web_ui {
+        parts.push("--no-web-ui".to_string());
+    }
+    if o.web_user != d.web_user {
+        parts.push(format!("--web-user {}", quote(&o.web_user)));
     }
     for source in &o.imports {
         parts.push(format!("--import {}", quote(&source.to_line())));
@@ -738,6 +751,20 @@ mod tests {
         assert!(o.service_serve && o.notify_apprise);
         assert_eq!(o.groups, Some(vec!["cz".to_string(), "sk".to_string()]));
         assert_eq!(o.serve_port, 8080);
+    }
+
+    #[test]
+    fn the_web_ui_and_its_login_are_saved() {
+        let mut o = Options::default();
+        assert_eq!((o.web_ui, o.web_user.as_str(), o.web_password.as_str()), (true, "rxmltv", ""));
+        o.web_ui = false;
+        o.web_user = "jan".to_string();
+        o.web_password = "p ass:w0rd".to_string(); // spaces and colons are fine
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!((back.web_ui, back.web_user.as_str(), back.web_password.as_str()), (false, "jan", "p ass:w0rd"));
+        let line = command_line(&o);
+        assert!(line.contains("--no-web-ui") && line.contains("--web-user jan"), "{line}");
+        assert!(!line.contains("p ass"), "the password never goes on the command line preview: {line}");
     }
 
     #[test]

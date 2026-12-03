@@ -228,15 +228,37 @@ Vypíše adresy na použitie a zaznamenáva každú požiadavku; Ctrl+C ho zasta
 adresy a záznam požiadaviek a `s` zdieľanie spúšťa a zastavuje. Zmenený port alebo adresa server hneď reštartuje.
 
 - Server odpovedá na `GET` a `HEAD` pre práve jeden súbor, pomenovaný podľa výstupného súboru (`/xmltv.xml`, `/epg.xml.gz`),
-  a na malú úvodnú stránku na `/`. Nemožno sa ho opýtať na žiadny iný súbor. Výstup `.gz` sa poskytuje ako `application/gzip`.
+  a na `/` webové rozhranie (nižšie; s `--no-web-ui` malú úvodnú stránku). Nemožno sa ho opýtať na žiadny iný súbor. Výstup `.gz`
+  sa poskytuje ako `application/gzip`.
 - Rozumie hlavičkám `If-None-Match` a `If-Modified-Since`, takže klient, ktorý sa pýta opakovane, stiahne len zmenený program.
   Súbor sa číta pri každej požiadavke, takže aktualizácia dokončená za behu servera sa zdieľa hneď.
-- **Nie je tu žiadne heslo ani TLS.** Ktokoľvek, kto sa dostane k portu, si môže program stiahnuť. Používajte ho v dôveryhodnej
-  sieti, alebo použite `--bind 127.0.0.1` za reverzným proxy (nginx, Caddy) kvôli riadeniu prístupu a https. Porty
-  pod 1024 zvyčajne vyžadujú zvláštne oprávnenie.
+- **Žiadne TLS.** Server hovorí obyčajným http. Dá sa nastaviť **heslo** (nižšie), ale posiela sa nešifrovane, takže server
+  prevádzkujte v dôveryhodnej sieti, alebo použite `--bind 127.0.0.1` za reverzným proxy (nginx, Caddy) kvôli https. Bez hesla
+  si program môže prečítať každý, kto sa dostane k portu. Porty pod 1024 zvyčajne vyžadujú zvláštne oprávnenie.
 - `--serve` zámerne nie je voľbou súboru nastavení, takže súbor z `--config` nikdy nemôže zmeniť úlohu v crone na server,
   ktorý neskončí. Pre trvalú službu použite jednotku systemd, napríklad
   `ExecStart=/usr/bin/rxmltv --config /etc/rxmltv.conf --serve --no-update`, a aktualizujte pomocou cronu alebo časovača.
+
+#### Webové rozhranie
+
+Server ponúka aj **webové rozhranie**, prehliadač programu pre počítač aj telefón: otvorte `http://<tento počítač>:8080/`.
+Číta rovnaký súbor XMLTV a rovnaké obľúbené ako terminálové rozhranie.
+
+- **Program**: stanice (s logami a filtrom), lišta dní, relácie dňa (to, čo práve beží, je zvýraznené a posunuté do zorného poľa)
+  a podrobnosti s obrázkom relácie a obsadením. Na počítači sú tri panely vedľa seba; na telefóne sa ukazuje jeden panel
+  naraz, s tlačidlom späť a kartami dole.
+- **Teraz**: čo práve beží a čo bude nasledovať na staniciach, ktoré ste označili hviezdičkou (hviezdička v zozname staníc;
+  pamätá si ju prehliadač). **Obľúbené**: obľúbené relácie s najbližšími vysielaniami. **Hľadať**: podľa názvu.
+- Obrázky idú cez server (takže fungujú aj servery so starým TLS a dá sa pýtať len na adresy, ktoré sú v programe) a ukladajú
+  sa do vyrovnávacej pamäte ako v terminálovom rozhraní. Stránka sa riadi nastavením jazyka (angličtina, čeština, slovenčina) a
+  svetlým alebo tmavým režimom zariadenia.
+- **Prihlásenie.** Nastavenia > Webové rozhranie: používateľ a heslo (`web_user`, `web_password`; `--web-user`; heslo môže byť aj
+  v `RXMLTV_WEB_PASSWORD`). S heslom sa o prihlásenie pýta pri **všetkom**, čo server ponúka (HTTP Basic: pýta sa prehliadač;
+  prehrávač môže použiť `http://pouzivatel:heslo@host:8080/xmltv.xml`) a vo webovom rozhraní sa dajú meniť obľúbené. Bez hesla
+  je webové rozhranie len na čítanie. Heslo sa ukladá ako obyčajný text do súboru nastavení (režim 600) a cez http sa posiela
+  nešifrovane.
+- `--no-web-ui` (Nastavenia > Webové rozhranie) zdieľa len súbor. Webové rozhranie je súčasťou aj režimu `--service` (`service_serve`).
+- Obľúbené zmenené na webe sú v súbore hneď; terminálové rozhranie ich načíta znova pri spustení.
 
 #### Oznámenia
 
@@ -382,7 +404,7 @@ Ak zlyhá čokoľvek z toho, program je napriek tomu zapísaný a návratový k�
 
 Súbor nastavení je obyčajný text, jeden `kľúč = hodnota` na riadok: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, opakované `channel`, voľby áno/nie `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, opakované `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` alebo `sk`), voľby zobrazenia `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, opakované `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` alebo `sk`), voľby zobrazenia `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` alebo `grid`), `favorite_color`, opakované `genre_color = kľúčové slovo = farba`, a `post_command` a
 nastavenia `upload_*` (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

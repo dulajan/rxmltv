@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
@@ -18,6 +18,7 @@ use tokio::sync::oneshot;
 
 use super::Action;
 use crate::serve::{self, Logger, RequestLog};
+use crate::web::Web;
 use crate::t;
 use crate::Options;
 
@@ -26,7 +27,8 @@ const MAX_LOG_LINES: usize = 300;
 enum State {
     Stopped,
     Starting,
-    Running(Vec<String>),
+    /// The addresses of the XMLTV file, and of the web UI.
+    Running(Vec<String>, Vec<String>),
     Failed(String),
 }
 
@@ -41,9 +43,14 @@ struct Applied {
     bind: String,
     port: u16,
     file: PathBuf,
+    web_ui: bool,
+    web_user: String,
+    web_password: String,
 }
 
 pub struct ShareTab {
+    /// The settings file: the favorites and the channel order the web UI shows are beside it.
+    config_path: PathBuf,
     state: State,
     applied: Option<Applied>,
     rx: Option<Receiver<Message>>,
@@ -54,8 +61,9 @@ pub struct ShareTab {
 }
 
 impl ShareTab {
-    pub fn new() -> Self {
+    pub fn new(config_path: &Path) -> Self {
         ShareTab {
+            config_path: config_path.to_path_buf(),
             state: State::Stopped,
             applied: None,
             rx: None,
@@ -83,19 +91,23 @@ impl ShareTab {
             bind: o.serve_bind.trim().to_string(),
             port: o.serve_port,
             file: std::path::absolute(&o.output).unwrap_or_else(|_| PathBuf::from(&o.output)),
+            web_ui: o.web_ui,
+            web_user: o.web_user.clone(),
+            web_password: o.web_password.clone(),
         };
         match (&self.applied, o.tui_serve) {
-            (None, true) => self.start(wanted, handle),
+            (None, true) => self.start(wanted, o, handle),
             (Some(current), true) if *current != wanted => {
                 self.stop();
-                self.start(wanted, handle);
+                self.start(wanted, o, handle);
             }
             (Some(_), false) => self.stop(),
             _ => {}
         }
     }
 
-    fn start(&mut self, wanted: Applied, handle: &Handle) {
+    fn start(&mut self, wanted: Applied, o: &Options, handle: &Handle) {
+        let web = Web::new(o, &self.config_path);
         self.state = State::Starting;
         let (tx, rx) = mpsc::channel();
         let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
@@ -128,7 +140,7 @@ impl ShareTab {
                     }
                 });
                 tokio::select! {
-                    _ = serve::run(listener, file, log) => {}
+                    _ = serve::run(listener, file, log, Some(web)) => {}
                     _ = cancel_rx => {}
                 }
             });
@@ -171,7 +183,8 @@ impl ShareTab {
                         .as_ref()
                         .and_then(|a| a.file.file_name().map(|n| n.to_string_lossy().to_string()))
                         .unwrap_or_default();
-                    self.state = State::Running(serve::urls(addr, &name));
+                    let ui = self.applied.as_ref().is_some_and(|a| a.web_ui);
+                    self.state = State::Running(serve::urls(addr, &name), if ui { serve::urls(addr, "") } else { Vec::new() });
                 }
                 Message::Started(Err(e)) => self.state = State::Failed(e),
                 Message::Request(entry) => {
@@ -194,12 +207,12 @@ impl ShareTab {
     }
 
     pub fn draw(&self, f: &mut Frame, area: Rect, o: &Options) {
-        let [status_area, log_area] = Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+        let [status_area, log_area] = Layout::vertical([Constraint::Length(13), Constraint::Min(3)]).areas(area);
 
         let (headline, style) = match &self.state {
             State::Stopped => (t!("Not sharing. Press s to start.").to_string(), Style::new()),
             State::Starting => (t!("Starting ...").to_string(), Style::new().fg(Color::Yellow)),
-            State::Running(_) => (
+            State::Running(..) => (
                 t!("Sharing over HTTP.").to_string(),
                 Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
             ),
@@ -215,11 +228,27 @@ impl ShareTab {
             Line::styled(headline, style),
             Line::raw(t!("File: {path} ({size})", path = file.display(), size = size)),
         ];
-        if let State::Running(urls) = &self.state {
-            lines.push(Line::styled(t!("Addresses:"), Style::new().fg(Color::Cyan)));
+        if let State::Running(urls, ui_urls) = &self.state {
+            if !ui_urls.is_empty() {
+                lines.push(Line::styled(t!("Web UI:"), Style::new().fg(Color::Cyan)));
+                for url in ui_urls {
+                    lines.push(Line::raw(format!("  {url}")));
+                }
+            }
+            lines.push(Line::styled(t!("XMLTV file:"), Style::new().fg(Color::Cyan)));
             for url in urls {
                 lines.push(Line::raw(format!("  {url}")));
             }
+            // the login, or the lack of it
+            let protected = !o.web_password.is_empty() || std::env::var("RXMLTV_WEB_PASSWORD").is_ok_and(|p| !p.is_empty());
+            lines.push(Line::styled(
+                if protected {
+                    t!("Login: user {user} and the web password; it is sent unencrypted (http): use a trusted network or an https proxy.", user = o.web_user)
+                } else {
+                    t!("No password is set: everybody who can reach this address can read the guide, and the web UI cannot change favorites.")
+                },
+                Style::new().fg(if protected { Color::DarkGray } else { Color::Yellow }),
+            ));
         }
         lines.push(Line::styled(
             t!(

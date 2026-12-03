@@ -17,6 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 
 use crate::t;
+use crate::web::Web;
 
 /// One answered request, for the log.
 pub struct RequestLog {
@@ -30,6 +31,8 @@ pub struct RequestLog {
 pub type Logger = Arc<dyn Fn(RequestLog) + Send + Sync>;
 
 const MAX_HEAD: usize = 16 * 1024;
+/// The largest request body that is read (a favorite is a few dozen bytes).
+const MAX_BODY: usize = 16 * 1024;
 const MAX_CONNECTIONS: usize = 64;
 
 // ---------- starting ----------
@@ -41,7 +44,7 @@ pub async fn bind(address: &str, port: u16) -> Result<TcpListener, String> {
 }
 
 /// Accepts connections until the future is dropped.
-pub async fn run(listener: TcpListener, file: PathBuf, log: Logger) {
+pub async fn run(listener: TcpListener, file: PathBuf, log: Logger, web: Option<Arc<Web>>) {
     let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let (stream, peer) = match listener.accept().await {
@@ -54,9 +57,10 @@ pub async fn run(listener: TcpListener, file: PathBuf, log: Logger) {
         let Ok(permit) = Arc::clone(&limit).acquire_owned().await else { return };
         let file = file.clone();
         let log = Arc::clone(&log);
+        let web = web.clone();
         tokio::spawn(async move {
             let _permit = permit;
-            handle(stream, peer, &file, &log).await;
+            handle(stream, peer, &file, &log, web.as_deref()).await;
         });
     }
 }
@@ -98,6 +102,8 @@ fn local_ip() -> Option<IpAddr> {
 pub struct Request {
     pub method: String,
     pub path: String,
+    /// What follows the `?`, as sent (still percent-encoded).
+    pub query: String,
     /// Lower-case names.
     pub headers: Vec<(String, String)>,
 }
@@ -120,6 +126,7 @@ pub fn parse_request(head: &str) -> Option<Request> {
     if !path.starts_with('/') {
         return None;
     }
+    let query = target.split('#').next().unwrap_or("").split_once('?').map(|(_, q)| q.to_string()).unwrap_or_default();
 
     let mut headers = Vec::new();
     for line in lines {
@@ -127,10 +134,10 @@ pub fn parse_request(head: &str) -> Option<Request> {
             headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
         }
     }
-    Some(Request { method, path, headers })
+    Some(Request { method, path, query, headers })
 }
 
-fn percent_decode(text: &str) -> String {
+pub(crate) fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -151,6 +158,11 @@ fn percent_decode(text: &str) -> String {
 
 /// Everything except letters, digits and `-._~` becomes %XX.
 fn encode_path(text: &str) -> String {
+    encode_component(text)
+}
+
+/// The same, for a value in a query string.
+pub(crate) fn encode_component(text: &str) -> String {
     let mut out = String::new();
     for b in text.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
@@ -265,16 +277,17 @@ struct Served {
     bytes: u64,
 }
 
-async fn handle(mut stream: TcpStream, peer: SocketAddr, file: &Path, log: &Logger) {
-    let served = tokio::time::timeout(Duration::from_secs(120), respond(&mut stream, file)).await;
+async fn handle(mut stream: TcpStream, peer: SocketAddr, file: &Path, log: &Logger, web: Option<&Web>) {
+    let served = tokio::time::timeout(Duration::from_secs(120), respond(&mut stream, file, web)).await;
     if let Ok(Some(served)) = served {
         log(RequestLog { peer: peer.ip().to_string(), request: served.request, status: served.status, bytes: served.bytes });
     }
     let _ = stream.shutdown().await;
 }
 
-/// The request head (up to the empty line), or None when the client is too slow, too chatty or gone.
-async fn read_head(stream: &mut TcpStream) -> Option<String> {
+/// The request head (up to the empty line) and the bytes of the body that came with it, or None when the client is too
+/// slow, too chatty or gone.
+async fn read_head(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
     let reading = async {
         let mut data: Vec<u8> = Vec::new();
         let mut buf = [0u8; 2048];
@@ -285,7 +298,7 @@ async fn read_head(stream: &mut TcpStream) -> Option<String> {
             }
             data.extend_from_slice(&buf[..n]);
             if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
-                return Some(String::from_utf8_lossy(&data[..end]).to_string());
+                return Some((String::from_utf8_lossy(&data[..end]).to_string(), data[end + 4..].to_vec()));
             }
             if data.len() > MAX_HEAD {
                 return None;
@@ -293,6 +306,29 @@ async fn read_head(stream: &mut TcpStream) -> Option<String> {
         }
     };
     tokio::time::timeout(Duration::from_secs(10), reading).await.ok().flatten()
+}
+
+/// The body of a request (`Content-Length` bytes, at most MAX_BODY), of which `first` has been read already.
+async fn read_body(stream: &mut TcpStream, request: &Request, first: Vec<u8>) -> Option<Vec<u8>> {
+    let length: usize = request.header("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    if length > MAX_BODY {
+        return None;
+    }
+    let mut body = first;
+    let reading = async {
+        let mut buf = [0u8; 2048];
+        while body.len() < length {
+            let n = stream.read(&mut buf).await.ok()?;
+            if n == 0 {
+                return None;
+            }
+            body.extend_from_slice(&buf[..n]);
+        }
+        Some(())
+    };
+    tokio::time::timeout(Duration::from_secs(10), reading).await.ok().flatten()?;
+    body.truncate(length);
+    Some(body)
 }
 
 fn head_text(status: u16, reason: &str, headers: &[(&str, String)]) -> String {
@@ -325,8 +361,8 @@ async fn send_small(
     body.len() as u64
 }
 
-async fn respond(stream: &mut TcpStream, file: &Path) -> Option<Served> {
-    let head = read_head(stream).await?;
+async fn respond(stream: &mut TcpStream, file: &Path, web: Option<&Web>) -> Option<Served> {
+    let (head, first_of_body) = read_head(stream).await?;
     let Some(request) = parse_request(&head) else {
         let bytes = send_small(stream, 400, "Bad Request", "text/plain", "Bad request\n", &[], false).await;
         return Some(Served { request: "?".to_string(), status: 400, bytes });
@@ -334,6 +370,40 @@ async fn respond(stream: &mut TcpStream, file: &Path) -> Option<Served> {
 
     let label = format!("{} {}", request.method, request.path);
     let head_only = request.method == "HEAD";
+
+    // a password protects everything that is served: the web UI, its API and the guide file
+    if let Some(web) = web {
+        if !web.authorized(request.header("authorization")) {
+            tokio::time::sleep(Duration::from_millis(800)).await; // a wrong guess costs time
+            let challenge = [("WWW-Authenticate", "Basic realm=\"rxmltv\", charset=\"UTF-8\"".to_string())];
+            let bytes = send_small(stream, 401, "Unauthorized", "text/plain", "Authentication required\n", &challenge, head_only).await;
+            return Some(Served { request: label, status: 401, bytes });
+        }
+        if web.ui_enabled() {
+            let body = if request.method == "POST" {
+                match read_body(stream, &request, first_of_body).await {
+                    Some(body) => body,
+                    None => {
+                        let bytes = send_small(stream, 413, "Payload Too Large", "text/plain", "Request too large\n", &[], false).await;
+                        return Some(Served { request: label, status: 413, bytes });
+                    }
+                }
+            } else {
+                Vec::new()
+            };
+            if let Some(answer) = web.handle(&request, &body).await {
+                let mut headers = vec![("Content-Type", answer.content_type.clone()), ("Content-Length", answer.body.len().to_string())];
+                headers.extend(answer.headers.iter().map(|(n, v)| (*n, v.clone())));
+                let _ = stream.write_all(head_text(answer.status, answer.reason, &headers).as_bytes()).await;
+                let sent = if head_only { 0 } else { answer.body.len() as u64 };
+                if !head_only {
+                    let _ = stream.write_all(&answer.body).await;
+                }
+                return Some(Served { request: label, status: answer.status, bytes: sent });
+            }
+        }
+    }
+
     let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "xmltv.xml".to_string());
     let info = file_info(file).await;
 
@@ -483,7 +553,7 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(Vec::<(u16, u64)>::new()));
         let seen2 = Arc::clone(&seen);
         let log: Logger = Arc::new(move |entry| seen2.lock().unwrap().push((entry.status, entry.bytes)));
-        let server = tokio::spawn(run(listener, file.clone(), log));
+        let server = tokio::spawn(run(listener, file.clone(), log, None));
 
         let ok = fetch(addr, "GET /epg.xml HTTP/1.1\r\nHost: x\r\n\r\n").await;
         assert!(ok.starts_with("HTTP/1.1 200 OK"));
@@ -510,6 +580,85 @@ mod tests {
         let log = seen.lock().unwrap();
         assert!(log.contains(&(200, 9)));
         assert!(log.iter().any(|(status, _)| *status == 304));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn quiet() -> Logger {
+        let log: Logger = Arc::new(|_| {});
+        log
+    }
+
+    const GUIDE: &str = r#"<tv>
+  <channel id="cz-ct1-2"><display-name>ČT1</display-name></channel>
+  <programme start="20991029200000 +0100" stop="20991029210000 +0100" channel="cz-ct1-2"><title>Nautilus</title></programme>
+</tv>"#;
+
+    #[tokio::test]
+    async fn the_web_ui_and_the_login_work_over_a_socket() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-serve-web", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("xmltv.xml");
+        std::fs::write(&file, GUIDE).unwrap();
+
+        let mut o = crate::Options::default();
+        o.output = file.to_string_lossy().to_string();
+        o.cache_dir = dir.join("cache").to_string_lossy().to_string();
+        o.web_user = "jan".to_string();
+        o.web_password = "secret".to_string();
+        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+
+        let listener = bind("127.0.0.1", 0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let log: Logger = Arc::new(|_| {});
+        let server = tokio::spawn(run(listener, file.clone(), log, Some(web)));
+        let login = "Authorization: Basic amFuOnNlY3JldA=="; // jan:secret
+
+        // without the login nothing is served, not even the file
+        let denied = fetch(addr, "GET /xmltv.xml HTTP/1.1\r\n\r\n").await;
+        assert!(denied.starts_with("HTTP/1.1 401"), "{denied}");
+        assert!(denied.contains("WWW-Authenticate: Basic realm=\"rxmltv\""));
+        assert!(fetch(addr, "GET /api/info HTTP/1.1\r\nAuthorization: Basic amFuOndyb25n\r\n\r\n").await.starts_with("HTTP/1.1 401"));
+
+        // with it: the page, the API and the file
+        let page = fetch(addr, &format!("GET / HTTP/1.1\r\n{login}\r\n\r\n")).await;
+        assert!(page.starts_with("HTTP/1.1 200") && page.contains("<title>rxmltv</title>"), "{page}");
+        assert!(page.contains("Content-Security-Policy"));
+        let info = fetch(addr, &format!("GET /api/info?x=1 HTTP/1.1\r\n{login}\r\n\r\n")).await;
+        assert!(info.contains("application/json") && info.contains("\"channels\":1"), "{info}");
+        let xml = fetch(addr, &format!("GET /xmltv.xml HTTP/1.1\r\n{login}\r\n\r\n")).await;
+        assert!(xml.starts_with("HTTP/1.1 200") && xml.ends_with("</tv>"));
+
+        // a favorite is sent as a body
+        let post = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nContent-Length: 14\r\n\r\ntitle=Nautilus");
+        let done = fetch(addr, &post).await;
+        assert!(done.starts_with("HTTP/1.1 200") && done.contains("\"favorite\":true"), "{done}");
+        assert!(fetch(addr, &format!("GET /api/favorites HTTP/1.1\r\n{login}\r\n\r\n")).await.contains("\"t\":\"Nautilus\""));
+        // a body that is too large is refused
+        let big = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nContent-Length: 999999\r\n\r\n");
+        assert!(fetch(addr, &big).await.starts_with("HTTP/1.1 413"));
+        server.abort();
+
+        // no password: no login, but the web UI cannot change anything
+        o.web_password = String::new();
+        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+        let listener = bind("127.0.0.1", 0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
+        assert!(fetch(addr, "GET /api/info HTTP/1.1\r\n\r\n").await.contains("\"readonly\":true"));
+        let refused = fetch(addr, "POST /api/favorite HTTP/1.1\r\nContent-Length: 14\r\n\r\ntitle=Nautilus").await;
+        assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+        server.abort();
+
+        // the web UI switched off: the old index page
+        o.web_ui = false;
+        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+        let listener = bind("127.0.0.1", 0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
+        assert!(fetch(addr, "GET / HTTP/1.1\r\n\r\n").await.contains("<a href=\"/xmltv.xml\">"));
+        assert!(fetch(addr, "GET /api/info HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 404"));
+        server.abort();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

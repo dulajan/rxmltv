@@ -80,6 +80,9 @@ enum Item {
     TuiServe,
     ServePort,
     ServeBind,
+    WebUi,
+    WebUser,
+    WebPassword,
     UpdateTimes,
     ServiceServe,
     Save,
@@ -88,7 +91,7 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 66] = [
+const ITEMS: [Item; 69] = [
     Item::Language,
     Item::UseServer,
     Item::Days,
@@ -149,6 +152,9 @@ const ITEMS: [Item; 66] = [
     Item::TuiServe,
     Item::ServePort,
     Item::ServeBind,
+    Item::WebUi,
+    Item::WebUser,
+    Item::WebPassword,
     Item::UpdateTimes,
     Item::ServiceServe,
     Item::Save,
@@ -220,6 +226,9 @@ impl Item {
             Item::TuiServe => t!("Share over HTTP"),
             Item::ServePort => t!("HTTP port"),
             Item::ServeBind => t!("HTTP address"),
+            Item::WebUi => t!("Web UI"),
+            Item::WebUser => t!("Web UI: user name"),
+            Item::WebPassword => t!("Web UI: password"),
             Item::UpdateTimes => t!("Update times (service)"),
             Item::ServiceServe => t!("Service: share over HTTP"),
             Item::Save => t!("Save settings"),
@@ -290,6 +299,9 @@ impl Item {
             Item::UploadInsecure => t!("Do not verify the TLS certificate (FTPS, https) or the SSH host key (SFTP). Only for servers you trust, e.g. a self-signed certificate."),
             Item::TuiServe => t!("Share the output file over HTTP while the terminal UI is open (see the Share tab). To share without the UI, run rxmltv --serve."),
             Item::ServePort => t!("The port of the HTTP server (1 to 65535). Ports below 1024 usually need extra rights. Changes apply at once."),
+            Item::WebUi => t!("Serve the web UI, a guide browser for PC and phone, at the address of the HTTP server (next to the XMLTV file)."),
+            Item::WebUser => t!("The user name for the login of the HTTP server (HTTP Basic login). It protects the web UI and the XMLTV file."),
+            Item::WebPassword => t!("The password for the login. Empty: no login, and the web UI cannot change favorites. Saved as plain text in the settings file (readable only by you on Linux/macOS); sent unencrypted over http. Empty: $RXMLTV_WEB_PASSWORD, if set."),
             Item::ServeBind => t!("The address the HTTP server listens on: 0.0.0.0 (all IPv4 networks), :: (all, including IPv6) or 127.0.0.1 (only this computer). The file is public to everyone who can reach it."),
             Item::UpdateTimes => t!("Service mode: the times of day (HH:MM, separated by commas) when the guide is updated, e.g. 04:30, 16:00. Empty: no scheduled update. A missed update is made up when the service starts."),
             Item::ServiceServe => t!("Service mode: also share the output file over HTTP (port and address as above)."),
@@ -347,6 +359,7 @@ impl Item {
                 | Item::UploadAuto
                 | Item::UploadInsecure
                 | Item::TuiServe
+                | Item::WebUi
                 | Item::NotifyPopup
                 | Item::NotifySound
                 | Item::NotifyApprise
@@ -382,11 +395,13 @@ impl Item {
                 | Item::UploadPassphrase
                 | Item::ServePort
                 | Item::ServeBind
+                | Item::WebUser
+                | Item::WebPassword
         )
     }
 
     fn is_secret(self) -> bool {
-        matches!(self, Item::UploadPassword | Item::UploadPassphrase)
+        matches!(self, Item::UploadPassword | Item::UploadPassphrase | Item::WebPassword)
     }
 }
 
@@ -414,6 +429,7 @@ fn flag_ref(item: Item, o: &mut Options) -> Option<&mut bool> {
         Item::UploadAuto => Some(&mut o.upload.enabled),
         Item::UploadInsecure => Some(&mut o.upload.insecure),
         Item::TuiServe => Some(&mut o.tui_serve),
+        Item::WebUi => Some(&mut o.web_ui),
         Item::NotifyPopup => Some(&mut o.notify_popup),
         Item::NotifySound => Some(&mut o.notify_sound),
         Item::NotifyApprise => Some(&mut o.notify_apprise),
@@ -446,6 +462,7 @@ fn flag_get(item: Item, o: &Options) -> bool {
         Item::UploadAuto => o.upload.enabled,
         Item::UploadInsecure => o.upload.insecure,
         Item::TuiServe => o.tui_serve,
+        Item::WebUi => o.web_ui,
         Item::NotifyPopup => o.notify_popup,
         Item::NotifySound => o.notify_sound,
         Item::NotifyApprise => o.notify_apprise,
@@ -476,6 +493,8 @@ fn text_of(item: Item, o: &Options) -> String {
         Item::UploadPassphrase => o.upload.key_passphrase.clone(),
         Item::ServePort => o.serve_port.to_string(),
         Item::ServeBind => o.serve_bind.clone(),
+        Item::WebUser => o.web_user.clone(),
+        Item::WebPassword => o.web_password.clone(),
         Item::NotifyColor => o.ui.notify_color.clone(),
         Item::AppriseCommand => o.apprise_command.clone(),
         Item::AppriseUrls => o.apprise_urls.clone(),
@@ -530,7 +549,7 @@ fn value_text(item: Item, o: &Options) -> String {
             Some(port) => port.to_string(),
             None => t!("{port} (usual)", port = o.upload.protocol.default_port()),
         },
-        Item::UploadPassword | Item::UploadPassphrase => {
+        Item::UploadPassword | Item::UploadPassphrase | Item::WebPassword => {
             if text_of(item, o).is_empty() {
                 t!("(not set)").to_string()
             } else {
@@ -555,7 +574,8 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::FavoriteColor
         | Item::Primetime
         | Item::ServePort
-        | Item::ServeBind => text_of(item, o),
+        | Item::ServeBind
+        | Item::WebUser => text_of(item, o),
         Item::CleanCache
         | Item::CompressCache
         | Item::UseServer
@@ -578,6 +598,7 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::UploadAuto
         | Item::UploadInsecure
         | Item::TuiServe
+        | Item::WebUi
         | Item::NotifyPopup
         | Item::NotifySound
         | Item::NotifyApprise
@@ -701,6 +722,8 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
                 .ok_or_else(|| t!("The port must be a number from 1 to 65535.").to_string())?;
         }
         Item::ServeBind => o.serve_bind = not_empty(t!("The HTTP address"))?,
+        Item::WebUser => o.web_user = not_empty(t!("The user name"))?,
+        Item::WebPassword => o.web_password = text.to_string(),
         Item::UploadUser => o.upload.username = text.to_string(),
         Item::UploadPassword => o.upload.password = text.to_string(),
         Item::UploadFolder => o.upload.folder = text.to_string(),

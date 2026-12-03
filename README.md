@@ -225,15 +225,37 @@ It prints the addresses to use and logs each request; Ctrl+C stops it. In the te
 addresses, a request log, and `s` starts or stops it. A changed port or address restarts it at once.
 
 - The server answers `GET` and `HEAD` for exactly one file, named after the output file (`/xmltv.xml`, `/epg.xml.gz`),
-  and a small index page at `/`. It cannot be asked for any other file. A `.gz` output is served as `application/gzip`.
+  and, at `/`, the web UI (below; with `--no-web-ui` a small index page instead). It cannot be asked for any other file. A `.gz`
+  output is served as `application/gzip`.
 - It understands `If-None-Match` and `If-Modified-Since`, so a client that polls only downloads a guide that changed.
   The file is read for every request, so an update that finishes while the server runs is shared at once.
-- **There is no password and no TLS.** Anyone who can reach the port can download the guide. Keep it on a trusted
-  network, or use `--bind 127.0.0.1` behind a reverse proxy (nginx, Caddy) for access control and https. Ports
-  below 1024 usually need extra rights.
+- **No TLS.** The server speaks plain http. A **password** can be set (below), but it is sent unencrypted, so keep the
+  server on a trusted network, or use `--bind 127.0.0.1` behind a reverse proxy (nginx, Caddy) for https. Without a password
+  anyone who can reach the port can read the guide. Ports below 1024 usually need extra rights.
 - `--serve` is deliberately not a settings-file option, so a `--config` file can never turn a cron job into a server
   that does not end. For a permanent service use a systemd unit, for example
   `ExecStart=/usr/bin/rxmltv --config /etc/rxmltv.conf --serve --no-update`, and update with cron or a timer.
+
+#### Web UI
+
+The server also serves a **web UI**, a guide browser for the PC and for the phone: open `http://<this computer>:8080/`.
+It reads the same XMLTV file and the same favorites as the terminal UI.
+
+- **Guide**: the channels (with logos, and a filter), a bar of days, the programmes of the day (what is on now is
+  highlighted and scrolled to) and the details with the programme picture and the credits. On a PC the three panes are side by
+  side; on a phone one pane is shown at a time, with a back button and the tabs at the bottom.
+- **Now**: what is on now and next on the channels you starred (the star in the channel list; kept in the browser).
+  **Favorites**: your favorite shows with their next airings. **Search**: by title.
+- The pictures come through the server (so servers with old TLS work, and only addresses that are in the guide can be asked
+  for) and are cached like in the terminal UI. The page follows the language setting (English, Czech, Slovak) and the
+  light or dark mode of the device.
+- **Login.** Settings > Web UI: user name and password (`web_user`, `web_password`; `--web-user`; the password may also
+  come from `RXMLTV_WEB_PASSWORD`). With a password **everything** the server serves asks for it (HTTP Basic: the browser asks;
+  a player can use `http://user:password@host:8080/xmltv.xml`), and favorites can be changed from the web UI. Without a
+  password the web UI is read-only. The password is saved as plain text in the settings file (mode 600) and is sent
+  unencrypted over http.
+- `--no-web-ui` (Settings > Web UI) shares only the file. The web UI is part of `--service` too (`service_serve`).
+- Favorites changed on the web are in the file at once; the terminal UI reads them again when it starts.
 
 #### Notifications
 
@@ -387,7 +409,7 @@ If either fails, the guide is still written and the exit code is 3.
 
 The settings file is plain text, one `key = value` per line: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, repeated `channel`, the yes/no options `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, repeated `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, repeated `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` or `grid`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
 `upload_*` settings (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

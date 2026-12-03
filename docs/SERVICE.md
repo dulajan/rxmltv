@@ -4,7 +4,8 @@
 
 - **Updates the guide** every day at the times in `update_times` (local time of the machine; the default is `04:00`).
   An update that was missed, because the computer was off at that time, is made up as soon as the service starts.
-- **Shares the guide over HTTP** if `service_serve = true` (`serve_port`, `serve_bind`), see the main README.
+- **Shares the guide over HTTP** if `service_serve = true` (`serve_port`, `serve_bind`), together with the **web UI** (a guide browser
+  for PC and phone at `/`; set `web_user` and `web_password` to protect it, see the main README).
 - **Sends the notifications** of the notification list through [Apprise](https://appriseit.com/), also when
   nobody is logged in (`notify_apprise = true`). Popups and sounds belong to the terminal UI; the service only
   sends Apprise notifications.

@@ -18,6 +18,7 @@ mod upload;
 #[cfg(feature = "tui")]
 mod tui;
 mod util;
+mod web;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::error::Error;
@@ -73,6 +74,9 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --no-picture-cache  Do not keep programme pictures on disk (logos are always kept)
   --picture-cache-days <n>
                       Delete cached programme pictures older than n days at an update (default 7)
+  --no-web-ui         Share only the XMLTV file: no web UI (the web UI is a guide browser for PC and phone at /)
+  --web-user <name>   The user name for the login of the HTTP server (default rxmltv). The password is the setting
+                      web_password, or the environment variable RXMLTV_WEB_PASSWORD
   --service           Run as a service (no terminal UI): update at the times set in the settings (update_times),
                       send Apprise notifications, and share over HTTP if service_serve is on; see docs/SERVICE.md
   --serve             After the update, share the output file over HTTP until stopped (Ctrl+C)
@@ -128,6 +132,11 @@ pub struct Options {
     pub serve_bind: String,
     /// Other XMLTV files to merge into the guide that is written (--import).
     pub imports: Vec<import::ImportSource>,
+    /// The web UI (a guide browser for PC and phone) on the HTTP server.
+    pub web_ui: bool,
+    /// The login of the HTTP server (HTTP Basic). An empty password: no login, and the web UI cannot change favorites.
+    pub web_user: String,
+    pub web_password: String,
     /// Download from the server (--no-server: only the imports are used).
     pub use_server: bool,
     /// Programmes of this many earlier days stay in the guide when it is updated (from the previous output file).
@@ -196,6 +205,9 @@ impl Default for Options {
             serve_port: 8080,
             serve_bind: "0.0.0.0".to_string(),
             imports: Vec::new(),
+            web_ui: true,
+            web_user: "rxmltv".to_string(),
+            web_password: String::new(),
             use_server: true,
             keep_days: 0,
             cache_pictures: true,
@@ -364,7 +376,12 @@ async fn serve_forever(opts: &Options) -> Result<(), BoxError> {
             upload::human_size(entry.bytes)
         ));
     });
-    serve::run(listener, file, log).await;
+    let config_path = match &opts.config_path {
+        Some(path) => std::path::PathBuf::from(path),
+        None => config::default_path(),
+    };
+    let web = web::Web::new(opts, &config_path);
+    serve::run(listener, file, log, Some(web)).await;
     Ok(())
 }
 
@@ -526,6 +543,8 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--serve" => o.serve = true,
             "--service" => o.service = true,
             "--no-server" => o.use_server = false,
+            "--no-web-ui" => o.web_ui = false,
+            "--web-user" => o.web_user = take_value(name, inline, args, &mut i)?,
             "--no-picture-cache" => o.cache_pictures = false,
             "--keep-days" => o.keep_days = parse_range(name, &take_value(name, inline, args, &mut i)?, 0, 60)?,
             "--picture-cache-days" => {

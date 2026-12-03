@@ -142,6 +142,15 @@ The port of the HTTP server (default 8080).
 .BI \-\-bind " address"
 The address the HTTP server listens on (default 0.0.0.0).
 .TP
+.B \-\-no\-web\-ui
+Share only the XMLTV file. By default the server also serves the web UI at \fB/\fR: a guide browser for PC and phone
+(Guide, Now, Favorites, Search), reading the same XMLTV file and favorites as the terminal UI.
+.TP
+.BI \-\-web\-user " name"
+The user name for the login of the HTTP server (default \fBrxmltv\fR). The password is the setting \fBweb_password\fR, or the
+environment variable \fBRXMLTV_WEB_PASSWORD\fR. With a password everything the server serves asks for it (HTTP Basic);
+without one the web UI is read\-only. The login is sent unencrypted over http.
+.TP
 .B \-\-service
 Run as a service, without the terminal UI: update at the times in \fBupdate_times\fR, send Apprise notifications,
 and share over HTTP if \fBservice_serve\fR is on. Stays in the foreground. Reads \fI~/.rxmltv/rxmltv.conf\fR by itself.
@@ -183,6 +192,9 @@ Where \fI.rxmltv\fR is looked for (set it for a service).
 .TP
 .B LC_ALL, LC_MESSAGES, LANG
 Choose the interface language.
+.TP
+.B RXMLTV_WEB_PASSWORD
+The password of the HTTP server login, when \fBweb_password\fR is empty.
 .TP
 .B RXMLTV_UPLOAD_PASSWORD
 The upload password, instead of the settings file.

@@ -82,6 +82,13 @@ Share over HTTP while the terminal UI is open.
 .B serve_port, serve_bind
 Port and address of the HTTP server.
 .TP
+.B web_ui
+Serve the web UI at \fB/\fR (true by default).
+.TP
+.B web_user, web_password
+The login of the HTTP server (HTTP Basic). An empty password: no login, and the web UI is read\-only. Saved as plain text; the
+file is then readable by its owner only.
+.TP
 .B service_serve
 The service also shares over HTTP.
 .TP

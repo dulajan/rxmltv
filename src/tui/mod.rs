@@ -285,6 +285,7 @@ impl App {
         guide.set_grid(opts.ui.grid_layout);
         let favorites = Favorites::load(config_path.with_extension("favorites"));
         let (apprise_tx, apprise_rx) = mpsc::channel();
+        let share = ShareTab::new(&config_path);
         App {
             opts,
             config_path,
@@ -297,7 +298,7 @@ impl App {
             settings: SettingsTab::new(),
             update: UpdateTab::new(),
             upload: UploadTab::new(),
-            share: ShareTab::new(),
+            share,
             notifications_tab: NotificationsTab::new(),
             notify: NotifyState::new(),
             confirm: None,
