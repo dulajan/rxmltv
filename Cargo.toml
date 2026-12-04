@@ -1,6 +1,6 @@
 [package]
 name = "rxmltv"
-version = "0.1.31"
+version = "0.1.32"
 edition = "2021"
 # Debian 13 ships Rust 1.85. With this and resolver 3, cargo picks dependency versions that build with it.
 rust-version = "1.85"

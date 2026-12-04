@@ -245,7 +245,7 @@ impl ShareTab {
                 if protected {
                     t!("Login: user {user} and the web password; it is sent unencrypted (http): use a trusted network or an https proxy.", user = o.web_user)
                 } else {
-                    t!("No password is set: everybody who can reach this address can read the guide, and the web UI cannot change favorites.")
+                    t!("No password is set: everybody who can reach this address can read the guide, and the web UI cannot change favorites.").to_string()
                 },
                 Style::new().fg(if protected { Color::DarkGray } else { Color::Yellow }),
             ));
