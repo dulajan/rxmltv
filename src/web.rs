@@ -17,6 +17,7 @@ use tokio::sync::Mutex;
 
 use crate::guide::{self, Guide, GuideChannel};
 use crate::imagecache::{self, Kind};
+use crate::notify::{self, Fired, Repeat, Rule, Rules, Scope};
 use crate::serve::{encode_component, percent_decode, Request};
 use crate::store::{read_lines, title_key, Favorites};
 use crate::Options;
@@ -24,6 +25,8 @@ use crate::Options;
 const INDEX_HTML: &str = include_str!("web/index.html");
 const APP_JS: &str = include_str!("web/app.js");
 const STYLE_CSS: &str = include_str!("web/style.css");
+/// The service worker only shows notifications (system notifications need one on phones) and opens the page when one is clicked.
+const SERVICE_WORKER: &str = include_str!("web/sw.js");
 
 pub struct Response {
     pub status: u16,
@@ -145,6 +148,11 @@ pub struct Web {
     cache_pictures: bool,
     favorites_path: PathBuf,
     order_path: PathBuf,
+    /// Where the notification list (`rxmltv.notifications`) and what was announced (`rxmltv.notified`) are.
+    data_dir: PathBuf,
+    notify_minutes: u32,
+    notify_repeat: Repeat,
+    notify_scope: Scope,
     lang: &'static str,
     loaded: Mutex<Option<Loaded>>,
 }
@@ -152,6 +160,11 @@ pub struct Web {
 impl Web {
     /// `config_path`: the settings file; the favorites and the channel order are beside it.
     pub fn new(o: &Options, config_path: &Path) -> Arc<Web> {
+        Web::new_in(o, config_path, crate::config::app_dir())
+    }
+
+    /// Like `new`, with the folder of the notification files given (tests use their own).
+    pub fn new_in(o: &Options, config_path: &Path, data_dir: PathBuf) -> Arc<Web> {
         let password = if o.web_password.is_empty() {
             std::env::var("RXMLTV_WEB_PASSWORD").unwrap_or_default()
         } else {
@@ -166,6 +179,10 @@ impl Web {
             cache_pictures: o.cache_pictures,
             favorites_path: config_path.with_extension("favorites"),
             order_path: config_path.with_extension("order"),
+            data_dir,
+            notify_minutes: o.notify_minutes,
+            notify_repeat: o.notify_repeat,
+            notify_scope: o.notify_scope,
             lang: crate::i18n::get().code(),
             loaded: Mutex::new(None),
         })
@@ -234,6 +251,14 @@ impl Web {
         Ok(data)
     }
 
+    fn rules(&self) -> Rules {
+        Rules::load(self.data_dir.join("rxmltv.notifications"))
+    }
+
+    fn fired(&self) -> Fired {
+        Fired::load(self.data_dir.join("rxmltv.notified"))
+    }
+
     fn favorites(&self) -> Favorites {
         Favorites::load(self.favorites_path.clone())
     }
@@ -249,9 +274,15 @@ impl Web {
             (true, "/" | "/index.html") => Some(Response::asset("text/html; charset=utf-8", INDEX_HTML)),
             (true, "/app.js") => Some(Response::asset("text/javascript; charset=utf-8", APP_JS)),
             (true, "/style.css") => Some(Response::asset("text/css; charset=utf-8", STYLE_CSS)),
+            (true, "/sw.js") => {
+                let mut r = Response::asset("text/javascript; charset=utf-8", SERVICE_WORKER);
+                r.headers.push(("Service-Worker-Allowed", "/".to_string()));
+                Some(r)
+            }
             (true, "/img") => Some(self.image(request).await),
             (true, p) if p.starts_with("/api/") => Some(self.api(request).await),
             (false, "/api/favorite") if request.method == "POST" => Some(self.toggle_favorite(body)),
+            (false, p) if request.method == "POST" && p.starts_with("/api/notification/") => Some(self.notification_post(p, body).await),
             _ => None,
         }
     }
@@ -297,6 +328,9 @@ impl Web {
                     return Response::error(400, "Bad Request", "Bad date");
                 };
                 let favorites = self.favorites();
+                let ch = param(&query, "ch").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+                let rules = self.rules();
+                let bells = if rules.is_empty() { Default::default() } else { notify::marked_airings(&rules, guide) };
                 let mut out = String::from("{\"p\":[");
                 for (n, p) in channel.on(day).into_iter().enumerate() {
                     if n > 0 {
@@ -312,10 +346,11 @@ impl Web {
                     out.push_str(",\"q\":");
                     json_opt(&mut out, programme.quality.as_deref());
                     out.push_str(&format!(
-                        ",\"n\":{},\"r\":{},\"f\":{}}}",
+                        ",\"n\":{},\"r\":{},\"f\":{},\"b\":{}}}",
                         u8::from(programme.premiere),
                         u8::from(programme.rerun),
-                        u8::from(favorites.contains(&programme.title))
+                        u8::from(favorites.contains(&programme.title)),
+                        u8::from(bells.contains(&(ch, programme.start.timestamp())))
                     ));
                 }
                 out.push_str("]}");
@@ -358,14 +393,28 @@ impl Web {
                 }
                 out.push_str(",\"picture\":");
                 json_opt(&mut out, programme.picture.as_deref().map(image_path).as_deref());
+                // the notifications that cover this airing, and the next airing of the title on this channel
+                let key = title_key(&programme.title);
+                let start = programme.start.timestamp();
+                let covering = self.rules().covering(&key, &channel.id, start);
+                let next = guide
+                    .airings(&key)
+                    .iter()
+                    .filter(|&&(c, _)| c == ch)
+                    .map(|&(_, q)| q)
+                    .find(|&q| channel.programmes[q].start.timestamp() > start);
                 out.push_str(&format!(
-                    ",\"n\":{},\"r\":{},\"f\":{}}}",
+                    ",\"n\":{},\"r\":{},\"f\":{},\"rules\":[{}],\"next\":{}}}",
                     u8::from(programme.premiere),
                     u8::from(programme.rerun),
-                    u8::from(self.favorites().contains(&programme.title))
+                    u8::from(self.favorites().contains(&programme.title)),
+                    covering.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","),
+                    next.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string())
                 ));
                 Response::json(out)
             }
+            "/api/notifications" => Response::json(self.notifications_json(guide, now)),
+            "/api/notifications/due" => Response::json(self.due_json(guide, now)),
             "/api/now" => {
                 let mut out = String::from("{\"n\":[");
                 let mut first = true;
@@ -452,6 +501,12 @@ impl Web {
         let mut out = String::from("{\"lang\":");
         json_str(&mut out, self.lang);
         out.push_str(&format!(",\"readonly\":{},\"auth\":{}", !self.auth_required(), self.auth_required()));
+        out.push_str(&format!(
+            ",\"notify\":{{\"minutes\":{},\"repeat\":\"{}\",\"scope\":\"{}\"}}",
+            self.notify_minutes,
+            self.notify_repeat.code(),
+            self.notify_scope.code()
+        ));
         out.push_str(",\"file\":");
         json_str(&mut out, &self.output.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
         out.push_str(&format!(
@@ -465,6 +520,151 @@ impl Web {
         out.push_str(&guide.dates.iter().map(|d| format!("\"{}\"", d.format("%Y-%m-%d"))).collect::<Vec<_>>().join(","));
         out.push_str("]}");
         out
+    }
+
+    /// The notification list, each with its state and its next airing.
+    fn notifications_json(&self, guide: &Guide, now: i64) -> String {
+        let (rules, fired) = (self.rules(), self.fired());
+        let mut out = String::from("{\"n\":[");
+        for (n, rule) in rules.rules().iter().enumerate() {
+            if n > 0 {
+                out.push(',');
+            }
+            let next = guide.airings(&rule.key).iter().copied().find(|&(c, p)| {
+                let channel = &guide.channels[c];
+                let start = channel.programmes[p].start.timestamp();
+                rule.covers(&channel.id, start) && start >= now - 60
+            });
+            let announced = !fired.for_rule(rule.id).is_empty();
+            let state = match rule.repeat {
+                Repeat::Once if announced => {
+                    if rule.from < now { "done" } else { "announced" }
+                }
+                Repeat::Once if rule.from < now - 60 => "missed",
+                _ if next.is_some() => "waiting",
+                _ => "none",
+            };
+            out.push_str(&format!("{{\"id\":{},\"t\":", rule.id));
+            json_str(&mut out, &rule.title);
+            out.push_str(&format!(
+                ",\"repeat\":\"{}\",\"scope\":\"{}\",\"minutes\":{},\"from\":{},\"state\":\"{state}\",\"cn\":",
+                rule.repeat.code(),
+                rule.scope.code(),
+                rule.minutes.map(|m| m.to_string()).unwrap_or_else(|| "null".to_string()),
+                rule.from
+            ));
+            json_str(&mut out, &rule.channel_name);
+            out.push_str(",\"next\":");
+            match next {
+                Some((c, p)) => airing_json(&mut out, guide, c, p),
+                None => out.push_str("null"),
+            }
+            out.push('}');
+        }
+        out.push_str("]}");
+        out
+    }
+
+    /// What is due for a notification now: the same check the terminal UI and the service make. The browser keeps
+    /// track of what it has shown, so this does not claim anything.
+    fn due_json(&self, guide: &Guide, now: i64) -> String {
+        let rules = self.rules();
+        let mut out = String::from("{\"d\":[");
+        if !rules.is_empty() {
+            let due = notify::due(&rules, &self.fired(), guide, now, self.notify_minutes);
+            let mut first = true;
+            for d in &due {
+                let Some(c) = guide.channels.iter().position(|channel| channel.id == d.channel_id) else { continue };
+                let channel = &guide.channels[c];
+                let p = channel.programmes.partition_point(|p| p.start.timestamp() < d.start);
+                if channel.programmes.get(p).map(|x| x.start.timestamp()) != Some(d.start) {
+                    continue;
+                }
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                out.push_str("{\"key\":");
+                json_str(&mut out, &d.key());
+                out.push_str(&format!(",\"left\":{},", d.minutes_left));
+                airing_fields(&mut out, guide, c, p);
+                out.push('}');
+            }
+        }
+        out.push_str("]}");
+        out
+    }
+
+    /// `POST /api/notification/create|delete|update|rearm` with a form body (only with a password).
+    async fn notification_post(&self, path: &str, body: &[u8]) -> Response {
+        if !self.auth_required() {
+            return Response::error(403, "Forbidden", "Set a web password to change notifications");
+        }
+        let form = parse_query(&String::from_utf8_lossy(body));
+        let number = |name: &str| param(&form, name).and_then(|v| v.trim().parse::<i64>().ok());
+        let rules = &mut self.rules();
+        let ok = || Response::json("{\"ok\":true}".to_string());
+        let failed = |e: String| Response::error(500, "Internal Server Error", &e);
+
+        match path {
+            "/api/notification/create" => {
+                let data = match self.data().await {
+                    Ok(data) => data,
+                    Err(e) => return Response::error(503, "Service Unavailable", &e),
+                };
+                let (Some(ch), Some(p)) = (number("ch"), number("p")) else { return Response::error(400, "Bad Request", "Bad request") };
+                let Some(channel) = usize::try_from(ch).ok().and_then(|c| data.guide.channels.get(c)) else {
+                    return Response::error(404, "Not Found", "No such channel");
+                };
+                let Some(programme) = usize::try_from(p).ok().and_then(|p| channel.programmes.get(p)) else {
+                    return Response::error(404, "Not Found", "No such programme");
+                };
+                let repeat = param(&form, "repeat").and_then(Repeat::parse).unwrap_or(Repeat::Once);
+                let scope = param(&form, "scope").and_then(Scope::parse).unwrap_or(Scope::ThisChannel);
+                let from = number("from").unwrap_or_else(|| programme.start.timestamp());
+                let minutes = number("minutes").filter(|m| (1..=1440).contains(m)).map(|m| m as u32);
+                match rules.add(&programme.title, repeat, scope, &channel.id, &channel.name, minutes, from) {
+                    Ok(id) => Response::json(format!("{{\"ok\":true,\"id\":{id}}}")),
+                    Err(e) => failed(e),
+                }
+            }
+            "/api/notification/delete" => {
+                let Some(id) = number("id").and_then(|i| u64::try_from(i).ok()) else { return Response::error(400, "Bad Request", "Bad request") };
+                match rules.remove(id) {
+                    Ok(()) => {
+                        let _ = self.fired().clear_rule(id);
+                        ok()
+                    }
+                    Err(e) => failed(e),
+                }
+            }
+            "/api/notification/update" => {
+                let Some(id) = number("id").and_then(|i| u64::try_from(i).ok()) else { return Response::error(400, "Bad Request", "Bad request") };
+                // minutes: empty means the default; scope: only meaningful for "every time"
+                let minutes = param(&form, "minutes").map(|m| m.trim().parse::<u32>().ok().filter(|m| (1..=1440).contains(m)));
+                let scope = param(&form, "scope").and_then(Scope::parse);
+                let changed = rules.update(id, |rule: &mut Rule| {
+                    if let Some(minutes) = minutes {
+                        rule.minutes = minutes;
+                    }
+                    if let (Some(scope), Repeat::Always) = (scope, rule.repeat) {
+                        rule.scope = scope;
+                    }
+                });
+                match changed {
+                    Ok(()) => ok(),
+                    Err(e) => failed(e),
+                }
+            }
+            "/api/notification/rearm" => {
+                let Some(id) = number("id").and_then(|i| u64::try_from(i).ok()) else { return Response::error(400, "Bad Request", "Bad request") };
+                match self.fired().clear_rule(id) {
+                    Ok(()) => ok(),
+                    Err(e) => failed(e),
+                }
+            }
+            _ => Response::error(404, "Not Found", "Not found"),
+        }
     }
 
     /// `POST /api/favorite` with `title=...`: adds or removes a favorite (only with a password).
@@ -540,12 +740,18 @@ fn programme_core(out: &mut String, channel: &GuideChannel, p: usize) {
 
 /// A programme together with its channel, for the lists of search results and favorites.
 fn airing_json(out: &mut String, guide: &Guide, c: usize, p: usize) {
+    out.push('{');
+    airing_fields(out, guide, c, p);
+    out.push('}');
+}
+
+/// The fields of `airing_json`, without the braces.
+fn airing_fields(out: &mut String, guide: &Guide, c: usize, p: usize) {
     let channel = &guide.channels[c];
-    out.push_str(&format!("{{\"ch\":{c},\"cn\":"));
+    out.push_str(&format!("\"ch\":{c},\"cn\":"));
     json_str(out, &channel.name);
     out.push(',');
     programme_core(out, channel, p);
-    out.push('}');
 }
 
 // ---------- requests ----------
@@ -644,7 +850,28 @@ mod tests {
         o.cache_dir = dir.join("cache").to_string_lossy().to_string();
         o.web_user = "jan".to_string();
         o.web_password = password.to_string();
-        (Web::new(&o, &dir.join("rxmltv.conf")), dir)
+        (Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone()), dir)
+    }
+
+    /// A guide with one programme that starts in two minutes, and a web server on it (with a password).
+    fn setup_soon(name: &str) -> (Arc<Web>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-web-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let start = Utc::now() + chrono::Duration::minutes(2);
+        let stop = start + chrono::Duration::minutes(30);
+        let xml = format!(
+            r#"<tv><channel id="cz-ct1-2"><display-name>ČT1</display-name></channel>
+<programme start="{} +0000" stop="{} +0000" channel="cz-ct1-2"><title>Soon</title></programme></tv>"#,
+            start.format("%Y%m%d%H%M%S"),
+            stop.format("%Y%m%d%H%M%S")
+        );
+        std::fs::write(dir.join("xmltv.xml"), xml).unwrap();
+        let mut o = Options::default();
+        o.output = dir.join("xmltv.xml").to_string_lossy().to_string();
+        o.cache_dir = dir.join("cache").to_string_lossy().to_string();
+        o.web_password = "secret".to_string();
+        (Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone()), dir)
     }
 
     fn get(path: &str, query: &str) -> Request {
@@ -760,6 +987,74 @@ mod tests {
         assert_eq!(web.handle(&post, b"title=").await.unwrap().status, 400);
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    fn post(path: &str) -> Request {
+        let mut r = get(path, "");
+        r.method = "POST".into();
+        r
+    }
+
+    #[tokio::test]
+    async fn notifications_can_be_made_listed_and_are_due_in_time() {
+        let (web, dir) = setup_soon("notify");
+
+        // nothing yet
+        assert!(text(&web.handle(&get("/api/notifications/due", ""), &[]).await.unwrap()).contains("\"d\":[]"));
+        assert!(text(&web.handle(&get("/api/notifications", ""), &[]).await.unwrap()).contains("\"n\":[]"));
+
+        // once, for the first programme of channel 0
+        let made = web.handle(&post("/api/notification/create"), b"ch=0&p=0&repeat=once&scope=channel").await.unwrap();
+        assert_eq!(made.status, 200, "{}", text(&made));
+        assert!(text(&made).contains("\"id\":1"));
+
+        let list = text(&web.handle(&get("/api/notifications", ""), &[]).await.unwrap());
+        assert!(list.contains("\"t\":\"Soon\"") && list.contains("\"repeat\":\"once\"") && list.contains("\"state\":\"waiting\""), "{list}");
+        assert!(list.contains("\"next\":{\"ch\":0"), "{list}");
+
+        // the dot in the day list and the notification on the programme
+        let info = text(&web.handle(&get("/api/info", ""), &[]).await.unwrap());
+        let today = info.split("\"days\":[\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+        let day = text(&web.handle(&get("/api/day", &format!("ch=0&date={today}")), &[]).await.unwrap());
+        assert!(day.contains("\"b\":1"), "{day}");
+        let programme = text(&web.handle(&get("/api/programme", "ch=0&p=0"), &[]).await.unwrap());
+        assert!(programme.contains("\"rules\":[1]") && programme.contains("\"next\":null"), "{programme}");
+
+        // it starts in two minutes, the default lead is 5: it is due
+        let due = text(&web.handle(&get("/api/notifications/due", ""), &[]).await.unwrap());
+        assert!(due.contains("\"t\":\"Soon\"") && due.contains("\"left\":2") && due.contains("\"key\":\"1|cz-ct1-2|"), "{due}");
+
+        // a shorter lead for this one: not due yet
+        assert_eq!(web.handle(&post("/api/notification/update"), b"id=1&minutes=1").await.unwrap().status, 200);
+        assert!(text(&web.handle(&get("/api/notifications", ""), &[]).await.unwrap()).contains("\"minutes\":1"));
+        assert!(text(&web.handle(&get("/api/notifications/due", ""), &[]).await.unwrap()).contains("\"d\":[]"));
+        // empty minutes: the default again
+        web.handle(&post("/api/notification/update"), b"id=1&minutes=").await.unwrap();
+        assert!(text(&web.handle(&get("/api/notifications/due", ""), &[]).await.unwrap()).contains("\"left\":2"));
+
+        // re-arming and deleting
+        assert_eq!(web.handle(&post("/api/notification/rearm"), b"id=1").await.unwrap().status, 200);
+        assert_eq!(web.handle(&post("/api/notification/delete"), b"id=1").await.unwrap().status, 200);
+        assert!(text(&web.handle(&get("/api/notifications", ""), &[]).await.unwrap()).contains("\"n\":[]"));
+
+        // bad requests
+        assert_eq!(web.handle(&post("/api/notification/create"), b"ch=9&p=0").await.unwrap().status, 404);
+        assert_eq!(web.handle(&post("/api/notification/create"), b"ch=x").await.unwrap().status, 400);
+        assert_eq!(web.handle(&post("/api/notification/nothing"), b"").await.unwrap().status, 404);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn notifications_can_only_be_changed_with_a_password_but_are_always_shown() {
+        let (open, dir) = setup("notify-open", "");
+        assert_eq!(open.handle(&post("/api/notification/create"), b"ch=0&p=0").await.unwrap().status, 403);
+        assert_eq!(open.handle(&post("/api/notification/delete"), b"id=1").await.unwrap().status, 403);
+        // reading is fine
+        assert_eq!(open.handle(&get("/api/notifications/due", ""), &[]).await.unwrap().status, 200);
+        // the service worker is served too
+        let sw = open.handle(&get("/sw.js", ""), &[]).await.unwrap();
+        assert!(text(&sw).contains("notificationclick") && sw.headers.iter().any(|(n, _)| *n == "Service-Worker-Allowed"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

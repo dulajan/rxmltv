@@ -144,7 +144,8 @@ The address the HTTP server listens on (default 0.0.0.0).
 .TP
 .B \-\-no\-web\-ui
 Share only the XMLTV file. By default the server also serves the web UI at \fB/\fR: a guide browser for PC and phone
-(Guide, Now, Favorites, Search), reading the same XMLTV file and favorites as the terminal UI.
+(Guide, Now, Favorites, Notifications, Search), reading the same XMLTV file, favorites and notification list as the terminal UI.
+The web UI shows alerts in the browser when a programme with a notification is about to start (system notifications need https).
 .TP
 .BI \-\-web\-user " name"
 The user name for the login of the HTTP server (default \fBrxmltv\fR). The password is the setting \fBweb_password\fR, or the

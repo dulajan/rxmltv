@@ -257,6 +257,14 @@ Server ponúka aj **webové rozhranie**, prehliadač programu pre počítač aj 
   prehrávač môže použiť `http://pouzivatel:heslo@host:8080/xmltv.xml`) a vo webovom rozhraní sa dajú meniť obľúbené. Bez hesla
   je webové rozhranie len na čítanie. Heslo sa ukladá ako obyčajný text do súboru nastavení (režim 600) a cez http sa posiela
   nešifrovane.
+- **Oznámenia v prehliadači.** Otvorte reláciu a klepnite na **Upozorniť**: raz alebo zakaždým, na tejto stanici alebo na všetkých, a ak
+  už začala, len pre najbližšie ďalšie vysielanie alebo pre všetky nasledujúce (rovnaké voľby ako kláves `b` v terminálovom
+  rozhraní, rovnaký zoznam oznámení). Karta **Oznámenia** ich vypisuje (zmazanie, minúty vopred, stanice, upozorniť znova)
+  a obsahuje nastavenia upozornení. Kým je stránka otvorená (aj na pozadí), objaví sa na nej **upozornenie**, keď sa blíži začiatok
+  relácie, voliteľne so zvukom, a ako **systémové oznámenie**, ak to prehliadač dovolí: to vyžaduje **https** (alebo
+  `http://localhost`), takže dajte server za proxy s https (nginx, Caddy); na obyčajnom http fungujú len upozornenia na stránke.
+  Pre upozornenia pri zatvorenom prehliadači použite Apprise (pozri Oznámenia). Zmena oznámení vyžaduje heslo webu; upozornenia sa
+  zobrazujú aj bez neho.
 - `--no-web-ui` (Nastavenia > Webové rozhranie) zdieľa len súbor. Webové rozhranie je súčasťou aj režimu `--service` (`service_serve`).
 - Obľúbené zmenené na webe sú v súbore hneď; terminálové rozhranie ich načíta znova pri spustení.
 

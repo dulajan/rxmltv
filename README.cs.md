@@ -256,6 +256,14 @@ Server nabízí také **webové rozhraní**, prohlížeč programu pro počíta�
   v `RXMLTV_WEB_PASSWORD`). S heslem se o přihlášení říká u **všeho**, co server nabízí (HTTP Basic: ptá se prohlížeč; přehrávač
   může použít `http://uzivatel:heslo@host:8080/xmltv.xml`) a ve webovém rozhraní lze měnit oblíbené. Bez hesla je webové
   rozhraní jen pro čtení. Heslo se ukládá jako prostý text do souboru nastavení (režim 600) a přes http se posílá nešifrovaně.
+- **Oznámení v prohlížeči.** Otevřete pořad a klepněte na **Upozornit**: jednou nebo pokaždé, na této stanici nebo na všech, a pokud
+  už začal, jen pro nejbližší další vysílání nebo pro všechna nadcházející (stejné volby jako klávesa `b` v terminálovém
+  rozhraní, stejný seznam oznámení). Karta **Oznámení** je vypisuje (smazání, minuty předem, stanice, upozornit znovu)
+  a obsahuje nastavení upozornění. Dokud je stránka otevřená (i na pozadí), objeví se na ní **upozornění**, když se blíží začátek
+  pořadu, volitelně se zvukem, a jako **systémové oznámení**, pokud to prohlížeč dovolí: to vyžaduje **https** (nebo
+  `http://localhost`), takže dejte server za proxy s https (nginx, Caddy); na prostém http fungují jen upozornění na stránce.
+  Pro upozornění při zavřeném prohlížeči použijte Apprise (viz Oznámení). Změna oznámení vyžaduje heslo webu; upozornění se
+  zobrazují i bez něj.
 - `--no-web-ui` (Nastavení > Webové rozhraní) sdílí jen soubor. Webové rozhraní je součástí i režimu `--service` (`service_serve`).
 - Oblíbené změněné na webu jsou v souboru hned; terminálové rozhraní je načte znovu při spuštění.
 

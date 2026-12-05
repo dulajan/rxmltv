@@ -254,6 +254,14 @@ It reads the same XMLTV file and the same favorites as the terminal UI.
   a player can use `http://user:password@host:8080/xmltv.xml`), and favorites can be changed from the web UI. Without a
   password the web UI is read-only. The password is saved as plain text in the settings file (mode 600) and is sent
   unencrypted over http.
+- **Notifications in the browser.** Open a programme and tap **Notify me**: once or every time, on this channel or on all, and, when
+  it has already started, for the next airing only or all upcoming ones (the same choices as the `b` key in the terminal UI, the
+  same notification list). The **Notifications** tab lists them (delete, minutes before, scope, notify again) and has the alert
+  settings. While the page is open (also in a background tab) an **alert** appears in the page when a programme is about to
+  start, with an optional sound, and as a **system notification** where the browser allows it: that needs **https** (or
+  `http://localhost`), so put the server behind an https proxy (nginx, Caddy); on plain http only the in-page alerts work. For
+  alerts while the browser is closed use Apprise (see Notifications). Changing notifications needs the web password;
+  alerts are shown without one.
 - `--no-web-ui` (Settings > Web UI) shares only the file. The web UI is part of `--service` too (`service_serve`).
 - Favorites changed on the web are in the file at once; the terminal UI reads them again when it starts.
 

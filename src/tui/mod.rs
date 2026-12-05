@@ -397,10 +397,14 @@ impl App {
 
     /// Every few seconds: popups, sound and Apprise for the programmes that are due.
     fn check_notifications(&mut self) {
-        if self.last_notify_check.elapsed() < Duration::from_secs(10) || self.notify.rules.is_empty() {
+        if self.last_notify_check.elapsed() < Duration::from_secs(10) {
             return;
         }
         self.last_notify_check = Instant::now();
+        self.notify.rules.reload(); // notifications can be changed in the web UI too
+        if self.notify.rules.is_empty() {
+            return;
+        }
         let Some(guide) = self.guide.guide() else { return };
 
         self.notify.fired.reload();

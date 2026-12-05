@@ -3,6 +3,17 @@
 (() => {
   const TX = {
     en: {
+      notifications: 'Notifications', notifyMe: 'Notify me', notifyOff: 'Remove notification', notifyOnce: 'Once, for this airing only',
+      notifyEvery: 'Every time, from this airing on', scopeChannel: 'This channel', scopeAll: 'All channels',
+      runningNow: 'This programme has already started.', nextOnly: 'Next airing only', allUpcoming: 'All upcoming airings', cancel: 'Cancel',
+      setIt: 'Set notification', alertsOn: 'Show alerts in this browser', soundOn: 'Play a sound', systemAllow: 'Allow system notifications',
+      systemIsOn: 'System notifications are on.', systemDenied: 'System notifications are blocked in the browser settings.',
+      systemNeedsHttps: 'System notifications need https (or http://localhost). Put the server behind an https proxy. Alerts show inside this page while it is open; for alerts with the browser closed use Apprise.',
+      testAlert: 'Send a test alert', startsIn: 'Starts in {n} min on {ch} at {h}', startsNow: 'Starting now on {ch} at {h}',
+      testBody: 'This is a test alert.', leadDefault: 'default', leadLabel: 'Minutes before', rearm: 'Notify again', remove: 'Delete',
+      stateDone: 'done', stateAnnounced: 'announced', stateWaiting: 'waiting', stateMissed: 'missed', stateNone: 'not in the guide',
+      noNotifications: 'No notifications yet. Open a programme and tap Notify me.', needPassword: 'Set a web password to change notifications.',
+      onceLabel: 'once', everyLabel: 'every time', alertsHint: 'Alerts appear while this page is open.',
       now: 'Now', guide: 'Guide', favorites: 'Favorites', search: 'Search', filter: 'Filter channels', refine: 'more, narrow the filter',
       next: 'Next', nothing: 'Nothing is on.', noStars: 'Tap the star next to a channel in the Guide to see here what is on now.',
       noFavs: 'No favorites yet. Open a programme and tap the heart.', noGuide: 'The guide has not been generated yet.',
@@ -13,6 +24,17 @@
       c_director: 'Director', c_actor: 'Actors', c_presenter: 'Presenter', c_writer: 'Writer', c_producer: 'Producer', c_composer: 'Composer',
     },
     cs: {
+      notifications: 'Oznámení', notifyMe: 'Upozornit', notifyOff: 'Zrušit oznámení', notifyOnce: 'Jednou, jen pro toto vysílání',
+      notifyEvery: 'Pokaždé, od tohoto vysílání dál', scopeChannel: 'Tato stanice', scopeAll: 'Všechny stanice',
+      runningNow: 'Tento pořad už začal.', nextOnly: 'Jen nejbližší další vysílání', allUpcoming: 'Všechna nadcházející vysílání', cancel: 'Zrušit',
+      setIt: 'Nastavit oznámení', alertsOn: 'Zobrazovat upozornění v tomto prohlížeči', soundOn: 'Přehrát zvuk', systemAllow: 'Povolit systémová oznámení',
+      systemIsOn: 'Systémová oznámení jsou zapnutá.', systemDenied: 'Systémová oznámení jsou zablokovaná v nastavení prohlížeče.',
+      systemNeedsHttps: 'Systémová oznámení vyžadují https (nebo http://localhost). Dejte server za proxy s https. Upozornění se zobrazují na této stránce, dokud je otevřená; pro upozornění při zavřeném prohlížeči použijte Apprise.',
+      testAlert: 'Poslat zkušební upozornění', startsIn: 'Začíná za {n} min na {ch} v {h}', startsNow: 'Právě začíná na {ch} v {h}',
+      testBody: 'Toto je zkušební upozornění.', leadDefault: 'výchozí', leadLabel: 'Minut předem', rearm: 'Upozornit znovu', remove: 'Smazat',
+      stateDone: 'hotovo', stateAnnounced: 'oznámeno', stateWaiting: 'čeká', stateMissed: 'zmeškáno', stateNone: 'není v programu',
+      noNotifications: 'Zatím žádná oznámení. Otevřete pořad a klepněte na Upozornit.', needPassword: 'Pro změnu oznámení nastavte heslo webu.',
+      onceLabel: 'jednou', everyLabel: 'pokaždé', alertsHint: 'Upozornění se zobrazují, dokud je tato stránka otevřená.',
       now: 'Teď', guide: 'Program', favorites: 'Oblíbené', search: 'Hledat', filter: 'Filtrovat stanice', refine: 'dalších, zúžte filtr',
       next: 'Potom', nothing: 'Nic neběží.', noStars: 'Klepněte v Programu na hvězdičku u stanice a tady uvidíte, co právě běží.',
       noFavs: 'Zatím žádné oblíbené. Otevřete pořad a klepněte na srdce.', noGuide: 'Program zatím nebyl vytvořen.',
@@ -23,6 +45,17 @@
       c_director: 'Režie', c_actor: 'Hrají', c_presenter: 'Moderuje', c_writer: 'Scénář', c_producer: 'Producent', c_composer: 'Hudba',
     },
     sk: {
+      notifications: 'Oznámenia', notifyMe: 'Upozorniť', notifyOff: 'Zrušiť oznámenie', notifyOnce: 'Raz, len pre toto vysielanie',
+      notifyEvery: 'Zakaždým, od tohto vysielania ďalej', scopeChannel: 'Táto stanica', scopeAll: 'Všetky stanice',
+      runningNow: 'Táto relácia už začala.', nextOnly: 'Len najbližšie ďalšie vysielanie', allUpcoming: 'Všetky nasledujúce vysielania', cancel: 'Zrušiť',
+      setIt: 'Nastaviť oznámenie', alertsOn: 'Zobrazovať upozornenia v tomto prehliadači', soundOn: 'Prehrať zvuk', systemAllow: 'Povoliť systémové oznámenia',
+      systemIsOn: 'Systémové oznámenia sú zapnuté.', systemDenied: 'Systémové oznámenia sú zablokované v nastaveniach prehliadača.',
+      systemNeedsHttps: 'Systémové oznámenia vyžadujú https (alebo http://localhost). Dajte server za proxy s https. Upozornenia sa zobrazujú na tejto stránke, kým je otvorená; pre upozornenia pri zatvorenom prehliadači použite Apprise.',
+      testAlert: 'Poslať skúšobné upozornenie', startsIn: 'Začína o {n} min na {ch} o {h}', startsNow: 'Práve začína na {ch} o {h}',
+      testBody: 'Toto je skúšobné upozornenie.', leadDefault: 'predvolene', leadLabel: 'Minút vopred', rearm: 'Upozorniť znova', remove: 'Zmazať',
+      stateDone: 'hotovo', stateAnnounced: 'oznámené', stateWaiting: 'čaká', stateMissed: 'zmeškané', stateNone: 'nie je v programe',
+      noNotifications: 'Zatiaľ žiadne oznámenia. Otvorte reláciu a klepnite na Upozorniť.', needPassword: 'Na zmenu oznámení nastavte heslo webu.',
+      onceLabel: 'raz', everyLabel: 'zakaždým', alertsHint: 'Upozornenia sa zobrazujú, kým je táto stránka otvorená.',
       now: 'Teraz', guide: 'Program', favorites: 'Obľúbené', search: 'Hľadať', filter: 'Filtrovať stanice', refine: 'ďalších, zúžte filter',
       next: 'Potom', nothing: 'Nič nebeží.', noStars: 'Klepnite v Programe na hviezdičku pri stanici a tu uvidíte, čo práve beží.',
       noFavs: 'Zatiaľ žiadne obľúbené. Otvorte reláciu a klepnite na srdce.', noGuide: 'Program zatiaľ nebol vytvorený.',
@@ -97,7 +130,7 @@
   }
 
   // ----- the frame -----
-  const VIEWS = ['now', 'guide', 'favorites', 'search'];
+  const VIEWS = ['now', 'guide', 'favorites', 'notifications', 'search'];
   function renderTabs(active) {
     $('#tabs').replaceChildren(
       ...VIEWS.map((view) => el('a', { href: view === 'guide' && S.lastGuide ? S.lastGuide : '#/' + view, class: view === active ? 'on' : null }, t(view))),
@@ -117,6 +150,7 @@
     link.href = '/' + encodeURIComponent(S.info.file);
     link.hidden = false;
     $('#back').setAttribute('aria-label', t('back'));
+    startAlerts();
   }
 
   function showMessage(text) {
@@ -138,6 +172,8 @@
         await guideView(r, mine);
       } else if (r.view === 'favorites') {
         await favoritesView(mine);
+      } else if (r.view === 'notifications') {
+        await notificationsView(mine);
       } else if (r.view === 'search') {
         searchView(r.a || '');
       } else {
@@ -279,7 +315,8 @@
               pr.q ? el('span', { class: 'tag' }, pr.q) : null,
               pr.n ? el('span', { class: 'tag' }, t('premiere')) : null,
               pr.r ? el('span', { class: 'tag' }, t('rerun')) : null,
-              pr.f ? el('span', { class: 'dot' }, '●') : null);
+              pr.f ? el('span', { class: 'dot' }, '●') : null,
+              pr.b ? el('span', { class: 'bell', title: t('notifications') }, '🔔') : null);
           })
         : [el('div', { class: 'empty' }, t('nothing'))];
       g.programmes.replaceChildren(head, ...rows);
@@ -330,6 +367,8 @@
     });
 
     const channel = S.byIdx.get(ch);
+    const sheetBox = el('div');
+    const bell = bellButton(g, ch, date, p, d, sheetBox);
     g.details.replaceChildren(el('div', { class: 'details' },
       d.picture ? el('img', { class: 'poster', src: d.picture, alt: '' }) : null,
       el('h1', {}, d.t),
@@ -340,7 +379,8 @@
       info ? el('div', { class: 'muted small' }, info) : null,
       d.desc ? d.desc.split(/\n+/).map((paragraph) => el('p', {}, paragraph)) : null,
       credits.length ? el('dl', {}, credits) : null,
-      el('div', { class: 'chips' }, favorite, channel ? starLabelButton(channel) : null)));
+      el('div', { class: 'chips' }, favorite, bell, channel ? starLabelButton(channel) : null),
+      sheetBox));
   }
 
   function starLabelButton(channel) {
@@ -404,6 +444,241 @@
     };
     input.addEventListener('input', () => { clearTimeout(waiting); waiting = setTimeout(run, 300); });
     if (initial) run(); else input.focus();
+  }
+
+
+  // ----- notifications: setting them, the list, and the alerts in this browser -----
+  const postForm = (path, fields) =>
+    api(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+
+  async function refreshDetails(g, ch, date, p) {
+    g.loaded = null; // the bells in the list
+    await fillProgrammes(g, ch, date, p, S.token);
+    await fillDetails(g, ch, date, p, S.token);
+  }
+
+  function radio(name, value, label, checked, onchange) {
+    const input = el('input', { type: 'radio', name, value, checked });
+    input.addEventListener('change', () => onchange(value));
+    return el('label', { class: 'choice' }, input, ' ' + label);
+  }
+
+  /// The bell of a programme: removes its notification, or opens the sheet to set one.
+  function bellButton(g, ch, date, p, d, sheetBox) {
+    const covered = d.rules && d.rules.length > 0;
+    const button = el('button', {
+      class: 'button' + (covered ? ' on' : ''), type: 'button', disabled: S.info.readonly,
+      title: S.info.readonly ? t('needPassword') : null,
+    }, (covered ? '🔔 ' : '🔕 ') + t(covered ? 'notifyOff' : 'notifyMe'));
+    button.addEventListener('click', async () => {
+      try {
+        if (covered) {
+          for (const id of d.rules) await postForm('/api/notification/delete', { id });
+          await refreshDetails(g, ch, date, p);
+        } else {
+          sheetBox.replaceChildren(notifySheet(g, ch, date, p, d, sheetBox));
+        }
+      } catch (error) {
+        button.title = error.message;
+      }
+    });
+    return button;
+  }
+
+  function notifySheet(g, ch, date, p, d, sheetBox) {
+    const defaults = S.info.notify || { repeat: 'once', scope: 'channel' };
+    const choice = { repeat: defaults.repeat, scope: defaults.scope };
+    const running = d.s <= nowSecs();
+    const create = async (fields) => {
+      try {
+        await postForm('/api/notification/create', fields);
+        await refreshDetails(g, ch, date, p);
+      } catch (error) {
+        sheetBox.append(el('p', { class: 'muted small' }, `${t('error')} (${error.message})`));
+      }
+    };
+    const cancel = el('button', { class: 'button', type: 'button' }, t('cancel'));
+    cancel.addEventListener('click', () => sheetBox.replaceChildren());
+    const scope = [
+      radio('scope', 'channel', t('scopeChannel'), choice.scope === 'channel', (v) => { choice.scope = v; }),
+      radio('scope', 'all', t('scopeAll'), choice.scope === 'all', (v) => { choice.scope = v; }),
+    ];
+
+    if (running) {
+      // it has started: for the next airing only, or for all the ones to come
+      const next = el('button', { class: 'button', type: 'button', disabled: d.next == null, title: d.next == null ? t('upcoming') : null }, t('nextOnly'));
+      next.addEventListener('click', () => create({ ch, p: d.next, repeat: 'once', scope: 'channel' }));
+      const all = el('button', { class: 'button', type: 'button' }, t('allUpcoming'));
+      all.addEventListener('click', () => create({ ch, p, repeat: 'always', scope: choice.scope, from: Math.floor(nowSecs()) }));
+      return el('div', { class: 'sheet' }, el('p', {}, t('runningNow')), el('div', { class: 'chips' }, next, all, cancel), el('div', { class: 'chips' }, scope));
+    }
+
+    const set = el('button', { class: 'button on', type: 'button' }, t('setIt'));
+    set.addEventListener('click', () => create({ ch, p, repeat: choice.repeat, scope: choice.scope }));
+    return el('div', { class: 'sheet' },
+      el('div', { class: 'chips' },
+        radio('repeat', 'once', t('notifyOnce'), choice.repeat === 'once', (v) => { choice.repeat = v; }),
+        radio('repeat', 'always', t('notifyEvery'), choice.repeat === 'always', (v) => { choice.repeat = v; })),
+      el('div', { class: 'chips' }, scope),
+      el('div', { class: 'chips' }, set, cancel));
+  }
+
+  const STATE = { done: 'stateDone', announced: 'stateAnnounced', waiting: 'stateWaiting', missed: 'stateMissed', none: 'stateNone' };
+
+  async function notificationsView(mine) {
+    const data = await api('/api/notifications');
+    if (mine !== S.token) return;
+    const page = el('div', { class: 'page' }, alertSettings());
+
+    if (!data.n.length) page.append(el('div', { class: 'msg' }, t('noNotifications')));
+    for (const rule of data.n) {
+      const where = rule.repeat === 'once' ? rule.cn : rule.scope === 'all' ? t('scopeAll') : rule.cn || t('scopeChannel');
+      const remove = S.info.readonly ? null : el('button', { class: 'star', type: 'button', title: t('remove') }, '✕');
+      remove?.addEventListener('click', async () => { await postForm('/api/notification/delete', { id: rule.id }); render(); });
+
+      const controls = [];
+      if (!S.info.readonly) {
+        const lead = el('select', { 'aria-label': t('leadLabel') },
+          ['', 1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 120].map((m) =>
+            el('option', { value: m, selected: String(m) === String(rule.minutes ?? '') }, m === '' ? `${t('leadLabel')}: ${t('leadDefault')} (${S.info.notify.minutes})` : `${t('leadLabel')}: ${m}`)));
+        lead.addEventListener('change', async () => { await postForm('/api/notification/update', { id: rule.id, minutes: lead.value }); render(); });
+        controls.push(lead);
+        if (rule.repeat === 'always') {
+          const other = rule.scope === 'all' ? 'channel' : 'all';
+          const toggle = el('button', { class: 'button', type: 'button' }, other === 'all' ? t('scopeAll') : t('scopeChannel'));
+          toggle.addEventListener('click', async () => { await postForm('/api/notification/update', { id: rule.id, scope: other }); render(); });
+          controls.push(toggle);
+        }
+        if (rule.repeat === 'once' && (rule.state === 'done' || rule.state === 'announced')) {
+          const again = el('button', { class: 'button', type: 'button' }, t('rearm'));
+          again.addEventListener('click', async () => { await postForm('/api/notification/rearm', { id: rule.id }); render(); });
+          controls.push(again);
+        }
+      }
+      page.append(el('div', { class: 'card' },
+        el('h3', {}, el('span', {}, '🔔 ' + rule.t), remove),
+        el('div', { class: 'row' }, el('div', { class: 'grow muted small' }, `${t(rule.repeat === 'once' ? 'onceLabel' : 'everyLabel')} · ${where} · ${t(STATE[rule.state] || 'stateNone')}`)),
+        rule.next ? airingRow(rule.next) : null,
+        controls.length ? el('div', { class: 'row' }, el('div', { class: 'chips' }, controls)) : null));
+    }
+    $('#view').replaceChildren(page);
+  }
+
+  // ----- alerts: shown in this page, and as system notifications where the browser allows them -----
+  const ALERT = { on: store.get('rxmltv.alerts', true), sound: store.get('rxmltv.sound', false), shown: store.get('rxmltv.shown', {}), reg: null, started: false };
+  const baseTitle = document.title;
+  window.addEventListener('focus', () => { document.title = baseTitle; });
+
+  const leftText = (d) => t(d.left > 0 ? 'startsIn' : 'startsNow').replace('{n}', d.left).replace('{ch}', d.cn).replace('{h}', d.h);
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      gain.gain.value = 0.12;
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch { /* no sound */ }
+  }
+
+  function toast(title, body, url) {
+    let box = $('#toasts');
+    if (!box) {
+      box = el('div', { id: 'toasts', class: 'toasts', 'aria-live': 'polite' });
+      document.body.append(box);
+    }
+    const close = el('button', { class: 'star', type: 'button', 'aria-label': t('cancel') }, '✕');
+    const node = el('div', { class: 'toast' }, el('a', { class: 'grow', href: url }, el('strong', {}, title), el('div', { class: 'small' }, body)), close);
+    close.addEventListener('click', () => node.remove());
+    node.querySelector('a').addEventListener('click', () => node.remove());
+    box.append(node);
+    setTimeout(() => node.remove(), 10 * 60 * 1000);
+  }
+
+  const canSystem = () => window.isSecureContext && 'Notification' in window;
+
+  async function systemNotify(title, body, key, url) {
+    if (!canSystem() || Notification.permission !== 'granted') return;
+    try {
+      if (ALERT.reg) {
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification(title, { body, tag: key, data: { url: '/' + url } });
+      } else {
+        const note = new Notification(title, { body, tag: key });
+        note.onclick = () => { window.focus(); location.hash = url; note.close(); };
+      }
+    } catch { /* the page alert is shown anyway */ }
+  }
+
+  function announce(d) {
+    const text = d.test ? t('testBody') : leftText(d);
+    const url = d.test ? '#/notifications' : `#/guide/${d.ch}/${d.d}/${d.i}`;
+    toast(d.t, text, url);
+    if (ALERT.sound) beep();
+    if (navigator.vibrate) navigator.vibrate(200);
+    if (document.hidden) document.title = '🔔 ' + d.t;
+    systemNotify(d.t, text, d.key, url);
+  }
+
+  async function pollAlerts() {
+    if (!S.info) return;
+    let data;
+    try { data = await api('/api/notifications/due'); } catch { return; }
+    const now = Date.now();
+    for (const d of data.d) {
+      if (ALERT.shown[d.key]) continue;
+      ALERT.shown[d.key] = now;
+      if (ALERT.on) announce(d);
+    }
+    for (const [key, when] of Object.entries(ALERT.shown)) if (now - when > 86400000) delete ALERT.shown[key];
+    store.set('rxmltv.shown', ALERT.shown);
+  }
+
+  function startAlerts() {
+    if (ALERT.started) return;
+    ALERT.started = true;
+    if (canSystem() && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then((reg) => { ALERT.reg = reg; }).catch(() => {});
+    pollAlerts();
+    setInterval(pollAlerts, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollAlerts(); });
+  }
+
+  function alertSettings() {
+    const toggle = (key, label, value, onchange) => {
+      const input = el('input', { type: 'checkbox', checked: value });
+      input.addEventListener('change', () => { onchange(input.checked); });
+      return el('label', { class: 'choice' }, input, ' ' + label);
+    };
+    const system = el('div', { class: 'small muted' });
+    const showSystem = () => {
+      system.replaceChildren();
+      if (!canSystem()) {
+        system.append(t('systemNeedsHttps'));
+      } else if (Notification.permission === 'granted') {
+        system.append(t('systemIsOn'));
+      } else if (Notification.permission === 'denied') {
+        system.append(t('systemDenied'));
+      } else {
+        const allow = el('button', { class: 'button', type: 'button' }, t('systemAllow'));
+        allow.addEventListener('click', async () => { await Notification.requestPermission(); showSystem(); });
+        system.append(allow);
+      }
+    };
+    showSystem();
+    const test = el('button', { class: 'button', type: 'button' }, t('testAlert'));
+    test.addEventListener('click', () => announce({ test: true, key: 'test' + Date.now(), t: 'rxmltv', left: 0, cn: '', h: '' }));
+    return el('div', { class: 'card' },
+      el('h3', {}, t('notifications')),
+      el('div', { class: 'row' }, el('div', { class: 'grow' },
+        toggle('on', t('alertsOn'), ALERT.on, (v) => { ALERT.on = v; store.set('rxmltv.alerts', v); }),
+        toggle('sound', t('soundOn'), ALERT.sound, (v) => { ALERT.sound = v; store.set('rxmltv.sound', v); if (v) beep(); }),
+        el('div', { class: 'small muted' }, t('alertsHint')))),
+      el('div', { class: 'row' }, el('div', { class: 'grow' }, system)),
+      el('div', { class: 'row' }, test));
   }
 
   // ----- start -----

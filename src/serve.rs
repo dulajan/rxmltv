@@ -606,7 +606,7 @@ mod tests {
         o.cache_dir = dir.join("cache").to_string_lossy().to_string();
         o.web_user = "jan".to_string();
         o.web_password = "secret".to_string();
-        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
 
         let listener = bind("127.0.0.1", 0).await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -641,7 +641,7 @@ mod tests {
 
         // no password: no login, but the web UI cannot change anything
         o.web_password = String::new();
-        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
         let listener = bind("127.0.0.1", 0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
@@ -652,7 +652,7 @@ mod tests {
 
         // the web UI switched off: the old index page
         o.web_ui = false;
-        let web = Web::new(&o, &dir.join("rxmltv.conf"));
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
         let listener = bind("127.0.0.1", 0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
