@@ -109,7 +109,7 @@ pub struct Request {
 }
 
 impl Request {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(crate) fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 }
@@ -630,12 +630,12 @@ mod tests {
         assert!(xml.starts_with("HTTP/1.1 200") && xml.ends_with("</tv>"));
 
         // a favorite is sent as a body
-        let post = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nContent-Length: 14\r\n\r\ntitle=Nautilus");
+        let post = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nX-Rxmltv: 1\r\nContent-Length: 14\r\n\r\ntitle=Nautilus");
         let done = fetch(addr, &post).await;
         assert!(done.starts_with("HTTP/1.1 200") && done.contains("\"favorite\":true"), "{done}");
         assert!(fetch(addr, &format!("GET /api/favorites HTTP/1.1\r\n{login}\r\n\r\n")).await.contains("\"t\":\"Nautilus\""));
         // a body that is too large is refused
-        let big = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nContent-Length: 999999\r\n\r\n");
+        let big = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nX-Rxmltv: 1\r\nContent-Length: 999999\r\n\r\n");
         assert!(fetch(addr, &big).await.starts_with("HTTP/1.1 413"));
         server.abort();
 
@@ -646,7 +646,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
         assert!(fetch(addr, "GET /api/info HTTP/1.1\r\n\r\n").await.contains("\"readonly\":true"));
-        let refused = fetch(addr, "POST /api/favorite HTTP/1.1\r\nContent-Length: 14\r\n\r\ntitle=Nautilus").await;
+        let refused = fetch(addr, "POST /api/favorite HTTP/1.1\r\nX-Rxmltv: 1\r\nContent-Length: 14\r\n\r\ntitle=Nautilus").await;
         assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
         server.abort();
 

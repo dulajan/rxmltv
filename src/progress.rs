@@ -28,6 +28,11 @@ fn quiet() -> bool {
 }
 
 /// For a log file or the journal: every message on its own line with the time, and no progress line.
+/// Is the log kept instead of printed (the terminal UI, or a job started from the web UI)?
+pub fn is_quiet() -> bool {
+    quiet()
+}
+
 pub fn set_plain(value: bool) {
     PLAIN.store(value, Ordering::Relaxed);
 }

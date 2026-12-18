@@ -20,7 +20,7 @@ use std::io::{self, IsTerminal, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
@@ -103,6 +103,10 @@ pub enum Action {
 }
 
 // ---------- small helpers shared by the tabs ----------
+
+fn file_mtime(path: &std::path::Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
 
 /// The width of the "rxmltv" label at the left of the tab bar.
 const TITLE_WIDTH: u16 = 8;
@@ -219,6 +223,9 @@ pub(super) fn fit(text: &str, width: usize) -> String {
 struct App {
     opts: Options,
     config_path: PathBuf,
+    /// When the settings file was last read or written by this program; another change (the web UI) is read in.
+    config_mtime: Option<SystemTime>,
+    last_config_check: Instant,
     handle: Handle,
     tab: Tab,
     guide: GuideTab,
@@ -286,9 +293,12 @@ impl App {
         let favorites = Favorites::load(config_path.with_extension("favorites"));
         let (apprise_tx, apprise_rx) = mpsc::channel();
         let share = ShareTab::new(&config_path);
+        let config_mtime = file_mtime(&config_path);
         App {
             opts,
             config_path,
+            config_mtime,
+            last_config_check: Instant::now(),
             handle,
             tab: Tab::Guide,
             guide,
@@ -335,6 +345,7 @@ impl App {
             self.share.sync(&self.opts, &self.handle);
             self.share.poll();
             self.check_notifications();
+            self.check_config_file();
             self.poll_apprise();
             self.settings.tick();
 
@@ -700,9 +711,28 @@ impl App {
         self.tab = tab;
     }
 
+    /// The settings file was changed by something else (the web UI): read it in, unless there are unsaved changes here.
+    fn check_config_file(&mut self) {
+        if self.last_config_check.elapsed() < Duration::from_secs(3) {
+            return;
+        }
+        self.last_config_check = Instant::now();
+        let mtime = file_mtime(&self.config_path);
+        if mtime == self.config_mtime || self.settings.dirty() {
+            return;
+        }
+        self.config_mtime = mtime;
+        if let Ok(mut new) = config::load(&self.config_path) {
+            new.config_path = self.opts.config_path.clone();
+            self.opts = new;
+            self.set_status(t!("The settings file was changed elsewhere and has been read again."));
+        }
+    }
+
     fn save_config(&mut self) {
         match config::save(&self.config_path, &self.opts) {
             Ok(()) => {
+                self.config_mtime = file_mtime(&self.config_path);
                 self.settings.mark_saved();
                 self.quit_warned = false;
                 let text = t!("Saved the settings to {path}", path = self.config_path.display());

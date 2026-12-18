@@ -265,6 +265,18 @@ Server ponúka aj **webové rozhranie**, prehliadač programu pre počítač aj 
   `http://localhost`), takže dajte server za proxy s https (nginx, Caddy); na obyčajnom http fungujú len upozornenia na stránke.
   Pre upozornenia pri zatvorenom prehliadači použite Apprise (pozri Oznámenia). Zmena oznámení vyžaduje heslo webu; upozornenia sa
   zobrazujú aj bez neho.
+- **Všetko, čo vie terminálové rozhranie.** Webové rozhranie má rovnaké karty. **Program**: rozloženie zoznam a mriežka, značky kvalita/NOVÉ/REPRÍZA,
+  kódy krajín, bodky žánrov, zvýraznenie a skok na hlavný vysielací čas a posun staníc v uloženom poradí. **Aktualizácia**: spustenie, sledovanie
+  priebehu a záznamu, zrušenie. **Nahrávanie**: spustenie, priebeh, záznam. **Zdieľanie**: adresy. **Nastavenia**: každé nastavenie terminálového
+  rozhrania v rovnakých skupinách a s rovnakými nápovedami; zoznamy (jednotlivé stanice, zdroje importu, farby žánrov) sa upravujú po jednom
+  zázname na riadok a zdroj importu sa dá vyskúšať a vybrať jeho stanice. Nastavenia sa kontrolujú rovnako ako súbor nastavení a ukladajú sa do
+  neho, všetky, alebo žiadne.
+- **Tieto veci vyžadujú heslo webu**: Aktualizácia, Nahrávanie, Zdieľanie, Nastavenia a zmeny obľúbených, oznámení alebo poradia staníc. Bez hesla je webové
+  rozhranie len na čítanie a tieto karty sú skryté. Zmena sa prejaví pri aktualizáciách a nahrávaní hneď a pri samotnom serveri (port, adresa,
+  prihlásenie, webové rozhranie, výstupný súbor) po novom spustení rxmltv; terminálové rozhranie načíta súbor nastavení znova, keď sa zmení.
+  Požiadavka, ktorá niečo mení, musí prísť z webového rozhrania samotného (hlavička, ktorú posiela len tá stránka, a rovnaký pôvod), takže iná
+  webová stránka nemôže prinútiť váš prehliadač meniť nastavenia. Pamätajte, že `post_command` spúšťa pri každej aktualizácii príkaz shellu: heslo
+  dávajte len ľuďom, ktorým dôverujete.
 - `--no-web-ui` (Nastavenia > Webové rozhranie) zdieľa len súbor. Webové rozhranie je súčasťou aj režimu `--service` (`service_serve`).
 - Obľúbené zmenené na webe sú v súbore hneď; terminálové rozhranie ich načíta znova pri spustení.
 

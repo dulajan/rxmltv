@@ -3,6 +3,17 @@
 (() => {
   const TX = {
     en: {
+      update: 'Update', upload: 'Upload', share: 'Share', settings: 'Settings', needAdmin: 'Set a web password to use this tab.',
+      updStart: 'Start update', updCancel: 'Cancel', updRunning: 'Update is running…', updFinished: 'Update finished.', updFailed: 'The update failed',
+      updPartly: 'Finished, but something could not be done (exit code 3).', upStart: 'Upload now', upRunning: 'Uploading…', upFinished: 'Upload finished.',
+      upFailed: 'The upload failed', never: 'Nothing has run yet.', shareTitle: 'This server', shareUi: 'Web UI', shareFile: 'XMLTV file',
+      shareLogin: 'Login: user {user} and the web password; it is sent unencrypted over http.', shareNoLogin: 'No password is set: everybody who can reach this address can read the guide.',
+      shareNote: 'The address, the port and the login are in Settings; a change takes effect when rxmltv is started again.',
+      save: 'Save settings', saved: 'Saved.', savedRestart: 'Saved. These take effect when rxmltv is started again: {keys}', notSaved: 'Not saved: fix the marked settings.',
+      secretSet: 'set', secretKeep: 'Type to change', clear: 'Clear', purge: 'Delete the cache', purgeConfirm: 'Delete all cached files?', purged: 'Deleted {n} files.',
+      listHint: 'One entry per line.', testSource: 'Test', pickChannels: 'Channels…', channelsOf: 'Channels of the source', all: 'All', none: 'None', apply: 'Apply',
+      sourceOk: 'Works: {c} channels, {p} programmes.', layoutList: 'List', layoutGrid: 'Grid', prime: 'Primetime', moveUp: 'Move up', moveDown: 'Move down',
+      settingsFile: 'Settings file',
       notifications: 'Notifications', notifyMe: 'Notify me', notifyOff: 'Remove notification', notifyOnce: 'Once, for this airing only',
       notifyEvery: 'Every time, from this airing on', scopeChannel: 'This channel', scopeAll: 'All channels',
       runningNow: 'This programme has already started.', nextOnly: 'Next airing only', allUpcoming: 'All upcoming airings', cancel: 'Cancel',
@@ -24,6 +35,17 @@
       c_director: 'Director', c_actor: 'Actors', c_presenter: 'Presenter', c_writer: 'Writer', c_producer: 'Producer', c_composer: 'Composer',
     },
     cs: {
+      update: 'Aktualizace', upload: 'Nahrání', share: 'Sdílení', settings: 'Nastavení', needAdmin: 'Pro tuto kartu nastavte heslo webu.',
+      updStart: 'Spustit aktualizaci', updCancel: 'Zrušit', updRunning: 'Aktualizace běží…', updFinished: 'Aktualizace skončila.', updFailed: 'Aktualizace selhala',
+      updPartly: 'Skončilo, ale něco se nepodařilo (kód 3).', upStart: 'Nahrát hned', upRunning: 'Nahrává se…', upFinished: 'Nahrávání skončilo.',
+      upFailed: 'Nahrávání selhalo', never: 'Zatím nic neběželo.', shareTitle: 'Tento server', shareUi: 'Webové rozhraní', shareFile: 'Soubor XMLTV',
+      shareLogin: 'Přihlášení: uživatel {user} a heslo webu; přes http se posílá nešifrovaně.', shareNoLogin: 'Heslo není nastaveno: program přečte každý, kdo se k této adrese dostane.',
+      shareNote: 'Adresa, port a přihlášení jsou v Nastavení; změna se projeví po novém spuštění rxmltv.',
+      save: 'Uložit nastavení', saved: 'Uloženo.', savedRestart: 'Uloženo. Po novém spuštění rxmltv se projeví: {keys}', notSaved: 'Neuloženo: opravte označená nastavení.',
+      secretSet: 'nastaveno', secretKeep: 'Psaním změníte', clear: 'Vymazat', purge: 'Smazat mezipaměť', purgeConfirm: 'Smazat všechny soubory z mezipaměti?', purged: 'Smazáno souborů: {n}.',
+      listHint: 'Jeden záznam na řádek.', testSource: 'Zkusit', pickChannels: 'Stanice…', channelsOf: 'Stanice zdroje', all: 'Vše', none: 'Nic', apply: 'Použít',
+      sourceOk: 'Funguje: stanic {c}, pořadů {p}.', layoutList: 'Seznam', layoutGrid: 'Mřížka', prime: 'Hlavní čas', moveUp: 'Posunout nahoru', moveDown: 'Posunout dolů',
+      settingsFile: 'Soubor nastavení',
       notifications: 'Oznámení', notifyMe: 'Upozornit', notifyOff: 'Zrušit oznámení', notifyOnce: 'Jednou, jen pro toto vysílání',
       notifyEvery: 'Pokaždé, od tohoto vysílání dál', scopeChannel: 'Tato stanice', scopeAll: 'Všechny stanice',
       runningNow: 'Tento pořad už začal.', nextOnly: 'Jen nejbližší další vysílání', allUpcoming: 'Všechna nadcházející vysílání', cancel: 'Zrušit',
@@ -45,6 +67,17 @@
       c_director: 'Režie', c_actor: 'Hrají', c_presenter: 'Moderuje', c_writer: 'Scénář', c_producer: 'Producent', c_composer: 'Hudba',
     },
     sk: {
+      update: 'Aktualizácia', upload: 'Nahrávanie', share: 'Zdieľanie', settings: 'Nastavenia', needAdmin: 'Pre túto kartu nastavte heslo webu.',
+      updStart: 'Spustiť aktualizáciu', updCancel: 'Zrušiť', updRunning: 'Aktualizácia beží…', updFinished: 'Aktualizácia skončila.', updFailed: 'Aktualizácia zlyhala',
+      updPartly: 'Skončilo, ale niečo sa nepodarilo (kód 3).', upStart: 'Nahrať hneď', upRunning: 'Nahráva sa…', upFinished: 'Nahrávanie skončilo.',
+      upFailed: 'Nahrávanie zlyhalo', never: 'Zatiaľ nič nebežalo.', shareTitle: 'Tento server', shareUi: 'Webové rozhranie', shareFile: 'Súbor XMLTV',
+      shareLogin: 'Prihlásenie: používateľ {user} a heslo webu; cez http sa posiela nešifrovane.', shareNoLogin: 'Heslo nie je nastavené: program prečíta každý, kto sa k tejto adrese dostane.',
+      shareNote: 'Adresa, port a prihlásenie sú v Nastaveniach; zmena sa prejaví po novom spustení rxmltv.',
+      save: 'Uložiť nastavenia', saved: 'Uložené.', savedRestart: 'Uložené. Po novom spustení rxmltv sa prejavia: {keys}', notSaved: 'Neuložené: opravte označené nastavenia.',
+      secretSet: 'nastavené', secretKeep: 'Písaním zmeníte', clear: 'Vymazať', purge: 'Zmazať vyrovnávaciu pamäť', purgeConfirm: 'Zmazať všetky súbory z vyrovnávacej pamäte?', purged: 'Zmazaných súborov: {n}.',
+      listHint: 'Jeden záznam na riadok.', testSource: 'Skúsiť', pickChannels: 'Stanice…', channelsOf: 'Stanice zdroja', all: 'Všetko', none: 'Nič', apply: 'Použiť',
+      sourceOk: 'Funguje: staníc {c}, relácií {p}.', layoutList: 'Zoznam', layoutGrid: 'Mriežka', prime: 'Hlavný čas', moveUp: 'Posunúť hore', moveDown: 'Posunúť dole',
+      settingsFile: 'Súbor nastavení',
       notifications: 'Oznámenia', notifyMe: 'Upozorniť', notifyOff: 'Zrušiť oznámenie', notifyOnce: 'Raz, len pre toto vysielanie',
       notifyEvery: 'Zakaždým, od tohto vysielania ďalej', scopeChannel: 'Táto stanica', scopeAll: 'Všetky stanice',
       runningNow: 'Táto relácia už začala.', nextOnly: 'Len najbližšie ďalšie vysielanie', allUpcoming: 'Všetky nasledujúce vysielania', cancel: 'Zrušiť',
@@ -130,10 +163,13 @@
   }
 
   // ----- the frame -----
-  const VIEWS = ['now', 'guide', 'favorites', 'notifications', 'search'];
+  const VIEWS = ['now', 'guide', 'favorites', 'notifications', 'update', 'upload', 'share', 'settings', 'search'];
+  const ADMIN_VIEWS = ['update', 'upload', 'share', 'settings'];
   function renderTabs(active) {
+    // the tabs that change things are for whoever has set a password
+    const shown = VIEWS.filter((view) => !S.info.readonly || !ADMIN_VIEWS.includes(view));
     $('#tabs').replaceChildren(
-      ...VIEWS.map((view) => el('a', { href: view === 'guide' && S.lastGuide ? S.lastGuide : '#/' + view, class: view === active ? 'on' : null }, t(view))),
+      ...shown.map((view) => el('a', { href: view === 'guide' && S.lastGuide ? S.lastGuide : '#/' + view, class: view === active ? 'on' : null }, t(view))),
     );
   }
 
@@ -141,7 +177,7 @@
     S.info = await api('/api/info');
     lang = TX[S.info.lang] ? S.info.lang : 'en';
     document.documentElement.lang = lang;
-    const list = await api('/api/channels');
+    const list = S.info.guide ? await api('/api/channels') : { c: [] };
     S.channels = list.c.map(([i, id, name, cc, logo]) => ({ i, id, name, cc, logo, key: norm(`${name} ${id} ${cc}`) }));
     S.byIdx = new Map(S.channels.map((c) => [c.i, c]));
     S.idxOf = new Map(S.channels.map((c) => [c.id, c.i]));
@@ -167,6 +203,11 @@
       if (mine !== S.token) return;
       renderTabs(r.view);
       $('#back').hidden = !(r.view === 'guide' && r.a != null);
+      if (!S.info.guide && !ADMIN_VIEWS.includes(r.view)) {
+        // nothing to show until the first update has written the guide
+        $('#view').replaceChildren(el('div', { class: 'msg' }, t('noGuide'), S.info.readonly ? null : [' ', el('a', { href: '#/update' }, t('update'))]));
+        return;
+      }
       if (r.view === 'guide') {
         S.lastGuide = location.hash;
         await guideView(r, mine);
@@ -174,6 +215,12 @@
         await favoritesView(mine);
       } else if (r.view === 'notifications') {
         await notificationsView(mine);
+      } else if (r.view === 'update' || r.view === 'upload') {
+        await jobView(r.view, mine);
+      } else if (r.view === 'share') {
+        await shareView(mine);
+      } else if (r.view === 'settings') {
+        await settingsView(mine);
       } else if (r.view === 'search') {
         searchView(r.a || '');
       } else {
@@ -243,6 +290,26 @@
     return S.guide;
   }
 
+  /// Up and down in the saved channel order (with a password, like K and J in the terminal UI).
+  function moveButtons(channel) {
+    if (S.info.readonly || S.filter) return null;
+    const one = (dir, label, text) => {
+      const button = el('button', { class: 'star', type: 'button', title: label, 'aria-label': label }, text);
+      button.addEventListener('click', async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await postForm('/api/channel/move', { ch: channel.i, dir });
+          const list = await api('/api/channels');
+          S.channels = list.c.map(([i, id, name, cc, logo]) => ({ i, id, name, cc, logo, key: norm(`${name} ${id} ${cc}`) }));
+          fillChannels();
+        } catch { /* the order stays */ }
+      });
+      return button;
+    };
+    return el('span', { class: 'moves' }, one('up', t('moveUp'), '▲'), one('down', t('moveDown'), '▼'));
+  }
+
   function fillChannels() {
     const g = S.guide;
     const query = norm(S.filter || '');
@@ -253,7 +320,8 @@
       total += 1;
       if (rows.length < 300) {
         rows.push(el('a', { class: 'row', href: `#/guide/${channel.i}`, 'data-ch': channel.i },
-          logoImg(channel.logo), el('span', { class: 'grow ellip' }, channel.name), starButton(channel)));
+          S.info.ui.country ? el('span', { class: 'cc muted small' }, channel.cc) : null,
+          logoImg(channel.logo), el('span', { class: 'grow ellip' }, channel.name), moveButtons(channel), starButton(channel)));
       }
     }
     if (total > rows.length) rows.push(el('div', { class: 'empty small' }, `+${total - rows.length} ${t('refine')}`));
@@ -290,45 +358,79 @@
     else g.details.replaceChildren(el('div', { class: 'empty' }, t('selectProgramme')));
   }
 
+  const layout = () => store.get('rxmltv.layout', S.info.ui.grid ? 'grid' : 'list');
+
+  function programmeRow(pr, ch, date, now, selected) {
+    const ui = S.info.ui;
+    const classes = ['row', 'prog'];
+    if (pr.s <= now && now < pr.z) classes.push('now');
+    if (pr.z <= now) classes.push('past');
+    if (pr.pt) classes.push('prime');
+    if (selected) classes.push('sel');
+    const dots = (pr.gc || []).map((color) => { const dot = el('span', { class: 'gdot' }, '●'); dot.style.color = color; return dot; });
+    const favorite = pr.f ? el('span', { class: 'dot' }, '●') : null;
+    if (favorite) favorite.style.color = ui.favorite;
+    const bell = pr.b ? el('span', { class: 'bell', title: t('notifications') }, '🔔') : null;
+    return el('a', { class: classes.join(' '), href: `#/guide/${ch}/${date}/${pr.i}`, 'data-p': pr.i, 'data-ch': ch },
+      el('span', { class: 'time' }, pr.h),
+      el('div', { class: 'grow' }, el('div', { class: 'title ellip' }, pr.t), pr.st ? el('div', { class: 'muted small ellip' }, pr.st) : null),
+      ui.quality && pr.q ? el('span', { class: 'tag' }, pr.q) : null,
+      ui.new && pr.n ? el('span', { class: 'tag' }, t('premiere')) : null,
+      ui.rerun && pr.r ? el('span', { class: 'tag' }, t('rerun')) : null,
+      bell, favorite, dots);
+  }
+
+  /// The bar above the programmes: the channel, the days, the layout and the jump to primetime.
+  function programmesHead(g, channel, ch, date, reload) {
+    const toggle = el('button', { class: 'button small', type: 'button' }, layout() === 'grid' ? t('layoutList') : t('layoutGrid'));
+    toggle.addEventListener('click', () => { store.set('rxmltv.layout', layout() === 'grid' ? 'list' : 'grid'); g.loaded = null; render(); });
+    const prime = el('button', { class: 'button small', type: 'button', title: S.info.ui.prime }, t('prime'));
+    prime.addEventListener('click', () => {
+      const row = $('.row.prime', g.programmes);
+      if (row) g.programmes.scrollTop = Math.max(0, row.offsetTop - head.offsetHeight - 40);
+    });
+    const head = el('div', { class: 'sticky' },
+      el('h2', {}, logoImg(channel.logo), el('span', { class: 'grow ellip' }, channel.name), prime, toggle),
+      el('div', { class: 'days' }, S.info.days.map((day) => el('a', { href: `#/guide/${ch}/${day}`, class: day === date ? 'on' : null }, fmtDay(day)))));
+    return head;
+  }
+
   async function fillProgrammes(g, ch, date, p, mine) {
     const channel = S.byIdx.get(ch);
     if (!channel) {
       g.programmes.replaceChildren(el('div', { class: 'empty' }, t('selectChannel')));
       return;
     }
-    const key = `${ch}|${date}`;
+    const grid = layout() === 'grid';
+    const columns = grid ? Math.max(2, Math.min(5, Math.floor((g.programmes.clientWidth || 700) / 230))) : 1;
+    const key = `${ch}|${date}|${grid ? columns : 'list'}`;
     if (g.loaded !== key) {
-      const data = await api(`/api/day?ch=${ch}&date=${encodeURIComponent(date)}`);
-      if (mine !== S.token) return;
       const now = nowSecs();
-      const head = el('div', { class: 'sticky' },
-        el('h2', {}, logoImg(channel.logo), channel.name),
-        el('div', { class: 'days' }, S.info.days.map((day) => el('a', { href: `#/guide/${ch}/${day}`, class: day === date ? 'on' : null }, fmtDay(day)))));
-      const rows = data.p.length
-        ? data.p.map((pr) => {
-            const classes = ['row', 'prog'];
-            if (pr.s <= now && now < pr.z) classes.push('now');
-            if (pr.z <= now) classes.push('past');
-            return el('a', { class: classes.join(' '), href: `#/guide/${ch}/${date}/${pr.i}`, 'data-p': pr.i },
-              el('span', { class: 'time' }, pr.h),
-              el('div', { class: 'grow' }, el('div', { class: 'title ellip' }, pr.t), pr.st ? el('div', { class: 'muted small ellip' }, pr.st) : null),
-              pr.q ? el('span', { class: 'tag' }, pr.q) : null,
-              pr.n ? el('span', { class: 'tag' }, t('premiere')) : null,
-              pr.r ? el('span', { class: 'tag' }, t('rerun')) : null,
-              pr.f ? el('span', { class: 'dot' }, '●') : null,
-              pr.b ? el('span', { class: 'bell', title: t('notifications') }, '🔔') : null);
-          })
-        : [el('div', { class: 'empty' }, t('nothing'))];
-      g.programmes.replaceChildren(head, ...rows);
+      const head = programmesHead(g, channel, ch, date);
+      let body;
+      if (!grid) {
+        const data = await api(`/api/day?ch=${ch}&date=${encodeURIComponent(date)}`);
+        if (mine !== S.token) return;
+        body = data.p.length ? data.p.map((pr) => programmeRow(pr, ch, date, now, false)) : [el('div', { class: 'empty' }, t('nothing'))];
+      } else {
+        // this channel and the ones after it in the list, side by side
+        const at = S.channels.findIndex((c) => c.i === ch);
+        const shown = S.channels.slice(Math.max(0, at), Math.max(0, at) + columns);
+        const days = await Promise.all(shown.map((c) => api(`/api/day?ch=${c.i}&date=${encodeURIComponent(date)}`)));
+        if (mine !== S.token) return;
+        body = [el('div', { class: 'cols' }, shown.map((c, n) => el('div', { class: 'col' },
+          el('a', { class: 'colhead ellip', href: `#/guide/${c.i}/${date}` }, c.name),
+          days[n].p.length ? days[n].p.map((pr) => programmeRow(pr, c.i, date, now, false)) : el('div', { class: 'empty small' }, t('nothing')))))];
+      }
+      g.programmes.replaceChildren(head, ...body);
       g.loaded = key;
       // a fresh day: scroll so that what is on now (and what follows) is in view
       const current = $('.row.now', g.programmes);
-      if (current) g.programmes.scrollTop = Math.max(0, current.offsetTop - head.offsetHeight - 70);
-      else g.programmes.scrollTop = 0;
+      g.programmes.scrollTop = current ? Math.max(0, current.offsetTop - head.offsetHeight - 70) : 0;
     }
     for (const row of g.programmes.querySelectorAll('.row.sel')) row.classList.remove('sel');
     if (p != null) {
-      const row = $(`.row[data-p="${p}"]`, g.programmes);
+      const row = $(`.row[data-p="${p}"][data-ch="${ch}"]`, g.programmes);
       row?.classList.add('sel');
       row?.scrollIntoView({ block: 'nearest' });
     }
@@ -356,7 +458,7 @@
     showFavorite();
     favorite.addEventListener('click', async () => {
       try {
-        const r = await api('/api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'title=' + encodeURIComponent(d.t) });
+        const r = await postForm('/api/favorite', { title: d.t });
         d.f = r.favorite ? 1 : 0;
         showFavorite();
         g.loaded = null; // the dots in the list
@@ -412,7 +514,7 @@
     const cards = data.f.map((fav) => {
       const remove = S.info.readonly ? null : el('button', { class: 'star', type: 'button', title: t('removeFav') }, '✕');
       remove?.addEventListener('click', async () => {
-        await api('/api/favorite', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'title=' + encodeURIComponent(fav.t) });
+        await postForm('/api/favorite', { title: fav.t });
         render();
       });
       return el('div', { class: 'card' }, el('h3', {}, el('span', {}, '♥ ' + fav.t), remove),
@@ -449,7 +551,11 @@
 
   // ----- notifications: setting them, the list, and the alerts in this browser -----
   const postForm = (path, fields) =>
-    api(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+    api(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Rxmltv': '1' },
+      body: new URLSearchParams(fields).toString(),
+    });
 
   async function refreshDetails(g, ch, date, p) {
     g.loaded = null; // the bells in the list
@@ -679,6 +785,222 @@
         el('div', { class: 'small muted' }, t('alertsHint')))),
       el('div', { class: 'row' }, el('div', { class: 'grow' }, system)),
       el('div', { class: 'row' }, test));
+  }
+
+
+  // ----- Update and Upload: start, watch and cancel -----
+  const needAdmin = () => showMessage(t('needAdmin'));
+  const fmtAt = (ts) => (ts ? new Date(ts * 1000).toLocaleString(lang) : '');
+
+  async function jobView(kind, mine) {
+    if (S.info.readonly) { needAdmin(); return; }
+    const names = kind === 'update'
+      ? { start: 'updStart', running: 'updRunning', done: 'updFinished', failed: 'updFailed' }
+      : { start: 'upStart', running: 'upRunning', done: 'upFinished', failed: 'upFailed' };
+    const start = el('button', { class: 'button on', type: 'button' }, t(names.start));
+    const cancel = el('button', { class: 'button', type: 'button', hidden: true }, t('updCancel'));
+    const line = el('div', { class: 'muted' });
+    const meter = el('div', { class: 'meter' }, el('i'));
+    const log = el('pre', { class: 'log' });
+    $('#view').replaceChildren(el('div', { class: 'page' }, el('div', { class: 'card pad' },
+      el('div', { class: 'chips' }, start, cancel), line, meter, log)));
+
+    const show = (s) => {
+      start.disabled = s.running;
+      cancel.hidden = !s.running;
+      const total = kind === 'update' ? s.total : 100;
+      const done = kind === 'update' ? s.done : (s.percent || 0);
+      meter.firstChild.style.width = (total ? Math.min(100, (done / total) * 100) : 0) + '%';
+      if (s.running) line.textContent = s.current ? `${t(names.running)} ${s.current}` : t(names.running);
+      else if (s.error) line.textContent = `${t(names.failed)}: ${s.error}`;
+      else if (s.code === 3) line.textContent = t('updPartly');
+      else if (s.code === 0) line.textContent = `${t(names.done)} ${fmtAt(s.finished)}`;
+      else line.textContent = t('never');
+      log.textContent = s.log.join('\n');
+      log.scrollTop = log.scrollHeight;
+    };
+    const poll = async () => {
+      let s;
+      try { s = await api(`/api/${kind}/status`); } catch (error) { line.textContent = error.message; return; }
+      if (mine !== S.token) return;
+      show(s);
+      if (s.running) S.timer = setTimeout(poll, 1000);
+    };
+    start.addEventListener('click', async () => {
+      try { await postForm(`/api/${kind}/start`, {}); } catch (error) { line.textContent = error.message; return; }
+      poll();
+    });
+    cancel.addEventListener('click', async () => { await postForm(`/api/${kind}/cancel`, {}); poll(); });
+    await poll();
+  }
+
+  // ----- Share: this server -----
+  async function shareView(mine) {
+    if (S.info.readonly) { needAdmin(); return; }
+    const s = await api('/api/share');
+    if (mine !== S.token) return;
+    const links = (urls) => urls.map((url) => el('div', {}, el('a', { href: url, target: '_blank', rel: 'noopener' }, url)));
+    $('#view').replaceChildren(el('div', { class: 'page' }, el('div', { class: 'card pad' },
+      el('h3', {}, t('shareTitle')),
+      s.ui ? [el('strong', {}, t('shareUi')), links(s.ui_urls)] : null,
+      el('p', {}, el('strong', {}, t('shareFile'))), links(s.urls),
+      el('p', { class: 'muted small' }, t('shareLogin').replace('{user}', s.user)),
+      el('p', { class: 'muted small' }, t('shareNote')))));
+  }
+
+  // ----- Settings: every setting of the terminal UI, in groups -----
+  function fieldRow(item, fields) {
+    const id = 'set-' + item.k;
+    let control;
+    let read;
+    let changed;
+    if (item.type === 'flag') {
+      control = el('input', { id, type: 'checkbox', checked: item.v });
+      read = () => String(control.checked);
+      changed = () => control.checked !== item.v;
+    } else if (item.type === 'number') {
+      control = el('input', { id, type: 'number', min: item.min, max: item.max, value: item.v });
+      read = () => control.value;
+      changed = () => control.value !== item.v;
+    } else if (item.type === 'choice') {
+      control = el('select', { id }, item.choices.map((c) => el('option', { value: c, selected: c === item.v }, c)));
+      read = () => control.value;
+      changed = () => control.value !== item.v;
+    } else if (item.type === 'secret') {
+      let cleared = false;
+      const input = el('input', { id, type: 'password', autocomplete: 'new-password', placeholder: item.set ? `(${t('secretSet')}) ${t('secretKeep')}` : '' });
+      const clear = el('button', { class: 'button', type: 'button', hidden: !item.set }, t('clear'));
+      clear.addEventListener('click', () => { cleared = true; input.value = ''; input.placeholder = '—'; });
+      input.addEventListener('input', () => { cleared = false; });
+      control = el('span', { class: 'inline' }, input, clear);
+      read = () => input.value;
+      changed = () => cleared || input.value !== '';
+    } else if (item.type === 'list') {
+      control = el('textarea', { id, rows: Math.max(3, Math.min(10, item.v.length + 1)), spellcheck: 'false' });
+      control.value = item.v.join('\n');
+      read = () => control.value;
+      changed = () => control.value.trim() !== item.v.join('\n').trim();
+    } else {
+      control = el('input', { id, type: 'text', value: item.v, spellcheck: 'false' });
+      read = () => control.value;
+      changed = () => control.value !== item.v;
+    }
+    const error = el('div', { class: 'err small' });
+    fields.set(item.k, { read, changed, error, control, item });
+    const extra = item.k === 'import' ? importTools(control) : null;
+    return el('div', { class: 'field' + (item.type === 'flag' ? ' flag' : '') },
+      el('label', { for: id }, item.label), control, item.type === 'list' ? el('div', { class: 'muted small' }, t('listHint')) : null,
+      extra, el('div', { class: 'muted small' }, item.help), error);
+  }
+
+  /// Under the list of import sources: test a source, and choose which of its channels to take (`only=`).
+  function importTools(textarea) {
+    const box = el('div', { class: 'tools' });
+    const lines = () => textarea.value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const setOnly = (line, ids) => {
+      const words = line.split(/\s+/).filter((w) => !w.startsWith('only='));
+      if (ids) words.push('only=' + ids.join(','));
+      const all = lines().map((l) => (l === line ? words.join(' ') : l));
+      textarea.value = all.join('\n');
+      draw();
+    };
+    function draw() {
+      box.replaceChildren(...lines().map((line) => {
+        const out = el('span', { class: 'small muted' });
+        const test = el('button', { class: 'button', type: 'button' }, t('testSource'));
+        test.addEventListener('click', async () => {
+          out.textContent = t('loading');
+          try {
+            const r = await postForm('/api/import/test', { line });
+            out.textContent = t('sourceOk').replace('{c}', r.channels).replace('{p}', r.programmes);
+          } catch (error) { out.textContent = error.message; }
+        });
+        const pick = el('button', { class: 'button', type: 'button' }, t('pickChannels'));
+        pick.addEventListener('click', () => channelPicker(line, (ids) => setOnly(line, ids)));
+        return el('div', { class: 'tool' }, el('code', { class: 'ellip' }, line), test, pick, out);
+      }));
+    }
+    textarea.addEventListener('change', draw);
+    draw();
+    return box;
+  }
+
+  async function channelPicker(line, done) {
+    const only = new Set((line.match(/(?:^|\s)only=(\S+)/)?.[1] || '').split(',').filter(Boolean));
+    const sheet = el('div', { class: 'sheet modal' }, el('p', {}, t('loading')));
+    document.body.append(el('div', { class: 'overlay' }, sheet));
+    const close = () => sheet.parentNode?.remove();
+    let channels;
+    try { channels = (await postForm('/api/import/channels', { line })).c; } catch (error) { sheet.replaceChildren(el('p', { class: 'err' }, error.message), el('button', { class: 'button', type: 'button', onclick: close }, t('cancel'))); return; }
+    const picked = new Set(only.size ? channels.map((c) => c[0]).filter((id) => only.has(id)) : channels.map((c) => c[0]));
+    const filter = el('input', { type: 'search', placeholder: t('filter') });
+    const list = el('div', { class: 'picklist' });
+    const draw = () => {
+      const q = norm(filter.value);
+      list.replaceChildren(...channels.filter(([id, name]) => !q || norm(`${id} ${name}`).includes(q)).map(([id, name]) => {
+        const box = el('input', { type: 'checkbox', checked: picked.has(id) });
+        box.addEventListener('change', () => { if (box.checked) picked.add(id); else picked.delete(id); });
+        return el('label', { class: 'choice block' }, box, ` ${name} `, el('span', { class: 'muted small' }, id));
+      }));
+    };
+    filter.addEventListener('input', draw);
+    const mark = (on) => () => { for (const [id] of channels) if (on) picked.add(id); else picked.delete(id); draw(); };
+    const apply = el('button', { class: 'button on', type: 'button' }, t('apply'));
+    apply.addEventListener('click', () => { done(picked.size === channels.length || picked.size === 0 ? null : [...picked]); close(); });
+    sheet.replaceChildren(el('h3', {}, t('channelsOf')), filter,
+      el('div', { class: 'chips' }, el('button', { class: 'button', type: 'button', onclick: mark(true) }, t('all')), el('button', { class: 'button', type: 'button', onclick: mark(false) }, t('none'))),
+      list, el('div', { class: 'chips' }, apply, el('button', { class: 'button', type: 'button', onclick: close }, t('cancel'))));
+    draw();
+  }
+
+  async function settingsView(mine) {
+    if (S.info.readonly) { needAdmin(); return; }
+    const data = await api('/api/settings');
+    if (mine !== S.token) return;
+    const fields = new Map();
+    const page = el('div', { class: 'page settings' });
+    let group = null;
+    let card = null;
+    for (const item of data.items) {
+      if (item.g !== group) {
+        group = item.g;
+        card = el('div', { class: 'card pad' }, el('h3', {}, group));
+        page.append(card);
+      }
+      card.append(fieldRow(item, fields));
+    }
+
+    const message = el('div', { class: 'small' });
+    const save = el('button', { class: 'button on', type: 'button' }, t('save'));
+    save.addEventListener('click', async () => {
+      const body = {};
+      const keys = [];
+      for (const [key, f] of fields) {
+        f.error.textContent = '';
+        if (f.changed()) { body['s.' + key] = f.read(); keys.push(key); }
+      }
+      if (!keys.length) { message.textContent = t('saved'); return; }
+      try {
+        const r = await postForm('/api/settings', body);
+        if (r.ok) {
+          const later = keys.filter((k) => data.restart.includes(k));
+          S.keepMessage = later.length ? t('savedRestart').replace('{keys}', later.join(', ')) : t('saved');
+          render();
+        } else {
+          message.textContent = t('notSaved');
+          for (const [key, text] of r.errors) { const f = fields.get(key); if (f) f.error.textContent = text; }
+        }
+      } catch (error) { message.textContent = error.message; }
+    });
+    const purge = el('button', { class: 'button', type: 'button' }, t('purge'));
+    purge.addEventListener('click', async () => {
+      if (!confirm(t('purgeConfirm'))) return;
+      try { const r = await postForm('/api/cache/purge', {}); message.textContent = t('purged').replace('{n}', r.files); } catch (error) { message.textContent = error.message; }
+    });
+    page.append(el('div', { class: 'card pad savebar' }, el('div', { class: 'chips' }, save, purge), message,
+      el('div', { class: 'muted small' }, `${t('settingsFile')}: ${data.file}`)));
+    $('#view').replaceChildren(page);
+    if (S.keepMessage) { message.textContent = S.keepMessage; S.keepMessage = null; }
   }
 
   // ----- start -----

@@ -473,6 +473,64 @@ pub fn to_text(o: &Options) -> String {
 }
 
 /// Written under a temporary name first, so a crash never leaves a half-written settings file.
+// ---------- editing single settings (the web UI) ----------
+
+/// The value lines of a setting as the settings file has them (`genre_color` gives the rules; the list settings
+/// give one entry per line).
+pub fn setting_values(o: &Options, key: &str) -> Vec<String> {
+    to_text(o)
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+        .map(|(_, v)| v.trim().to_string())
+        .collect()
+}
+
+/// The settings file text with the lines of `key` replaced by `key = value` for each of `values` (at the place of the
+/// first old line, or at the end). For `genre_color` the "no rules" marker is handled too.
+pub fn with_setting(text: &str, key: &str, values: &[String]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut at: Option<usize> = None;
+    let is_ours = |line: &str| {
+        let name = line.split_once('=').map(|(k, _)| k.trim().to_ascii_lowercase()).unwrap_or_default();
+        !line.trim_start().starts_with('#') && (name == key || (key == "genre_color" && name == "genre_colors"))
+    };
+    for line in text.lines() {
+        if is_ours(line) {
+            at.get_or_insert(lines.len());
+        } else {
+            lines.push(line.to_string());
+        }
+    }
+    let mut new: Vec<String> = values.iter().map(|v| format!("{key} = {v}")).collect();
+    if key == "genre_color" && values.is_empty() {
+        new.push("genre_colors = none".to_string());
+    }
+    let at = at.unwrap_or(lines.len());
+    lines.splice(at..at, new);
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+/// Applies changes one at a time. Returns the options with every change that is valid, and the errors (key, message) of
+/// the ones that are not.
+pub fn apply_settings(o: &Options, changes: &[(String, Vec<String>)]) -> (Options, Vec<(String, String)>) {
+    let mut text = to_text(o);
+    let mut errors = Vec::new();
+    for (key, values) in changes {
+        let candidate = with_setting(&text, key, values);
+        match parse(&candidate) {
+            Ok(_) => text = candidate,
+            Err(e) => errors.push((key.clone(), e)),
+        }
+    }
+    let mut new = parse(&text).unwrap_or_else(|_| o.clone());
+    new.config_path = o.config_path.clone();
+    (new, errors)
+}
+
 pub fn save(path: &Path, o: &Options) -> io::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         crate::util::create_folder(parent).map_err(io::Error::other)?;
@@ -765,6 +823,46 @@ mod tests {
         let line = command_line(&o);
         assert!(line.contains("--no-web-ui") && line.contains("--web-user jan"), "{line}");
         assert!(!line.contains("p ass"), "the password never goes on the command line preview: {line}");
+    }
+
+    #[test]
+    fn single_settings_are_read_and_changed() {
+        let o = Options::default();
+        assert_eq!(setting_values(&o, "primetime"), vec!["20:00".to_string()]);
+
+        let changes = vec![
+            ("days".to_string(), vec!["12".to_string()]),
+            ("web_user".to_string(), vec!["jan".to_string()]),
+            ("import".to_string(), vec!["https://example.com/a.xml".to_string(), "/srv/b.xml only=x,y".to_string()]),
+            ("concurrency".to_string(), vec!["99".to_string()]), // too many: refused
+            ("primetime".to_string(), vec!["soon".to_string()]), // not a time: refused
+        ];
+        let (new, errors) = apply_settings(&o, &changes);
+        assert_eq!(new.days, 12);
+        assert_eq!(new.web_user, "jan");
+        assert_eq!(new.imports.len(), 2);
+        assert_eq!(new.imports[1].only, vec!["x".to_string(), "y".to_string()]);
+        assert_eq!(new.concurrency, o.concurrency);
+        assert_eq!(new.ui.primetime, o.ui.primetime);
+        let failed: Vec<&str> = errors.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(failed, vec!["concurrency", "primetime"]);
+
+        // a list setting can be emptied again
+        let (back, errors) = apply_settings(&new, &[("import".to_string(), Vec::new())]);
+        assert!(errors.is_empty() && back.imports.is_empty());
+        assert_eq!(setting_values(&back, "web_user"), vec!["jan".to_string()]);
+    }
+
+    #[test]
+    fn the_genre_colour_rules_can_be_replaced_and_removed() {
+        let o = Options::default();
+        let (new, errors) = apply_settings(&o, &[("genre_color".to_string(), vec!["sport = red".to_string(), "film = #00ffaa".to_string()])]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(new.ui.genre_colors.len(), 2);
+        let (none, errors) = apply_settings(&new, &[("genre_color".to_string(), Vec::new())]);
+        assert!(errors.is_empty() && none.ui.genre_colors.is_empty());
+        assert!(with_setting("a = 1\nb = 2\n", "a", &["3".to_string()]).starts_with("a = 3\nb = 2"));
+        assert_eq!(with_setting("a = 1\n", "z", &["9".to_string()]), "a = 1\nz = 9\n");
     }
 
     #[test]

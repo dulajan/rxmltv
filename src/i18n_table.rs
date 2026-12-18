@@ -535,4 +535,5 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("XMLTV file:", "Soubor XMLTV:", "Súbor XMLTV:"),
     ("Login: user {user} and the web password; it is sent unencrypted (http): use a trusted network or an https proxy.", "Přihlášení: uživatel {user} a heslo webu; posílá se nešifrovaně (http): použijte důvěryhodnou síť nebo proxy s https.", "Prihlásenie: používateľ {user} a heslo webu; posiela sa nešifrovane (http): použite dôveryhodnú sieť alebo proxy s https."),
     ("No password is set: everybody who can reach this address can read the guide, and the web UI cannot change favorites.", "Heslo není nastaveno: program přečte každý, kdo se k této adrese dostane, a webové rozhraní nemůže měnit oblíbené.", "Heslo nie je nastavené: program prečíta každý, kto sa k tejto adrese dostane, a webové rozhranie nemôže meniť obľúbené."),
+    ("The settings file was changed elsewhere and has been read again.", "Soubor nastavení změnil někdo jiný a byl načten znovu.", "Súbor nastavení zmenil niekto iný a bol načítaný znova."),
 ];

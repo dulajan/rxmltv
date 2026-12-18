@@ -262,6 +262,18 @@ It reads the same XMLTV file and the same favorites as the terminal UI.
   `http://localhost`), so put the server behind an https proxy (nginx, Caddy); on plain http only the in-page alerts work. For
   alerts while the browser is closed use Apprise (see Notifications). Changing notifications needs the web password;
   alerts are shown without one.
+- **Everything the terminal UI does.** The web UI has the same tabs. **Guide**: list and grid layout, the quality/NEW/RERUN tags,
+  country codes, genre dots, the primetime highlight and jump, and moving channels in the saved order. **Update**: start it, watch
+  the progress and the log, cancel. **Upload**: start, progress, log. **Share**: the addresses. **Settings**: every setting of the terminal
+  UI in the same groups, with the same help texts; the lists (individual channels, import sources, genre colours) are edited one
+  entry per line, and an import source can be tested and its channels chosen. Settings are checked the way the settings file is
+  and saved to it, all or none.
+- **These need the web password**: Update, Upload, Share, Settings, and changing favorites, notifications or the channel order. Without a
+  password the web UI is read-only and those tabs are hidden. A change takes effect for updates and uploads at once, and for the server itself
+  (port, address, login, web UI, output file) when rxmltv is started again; the terminal UI reads the settings file again when it changes.
+  A request that changes something has to come from the web UI itself (a header only that page sends, and the same origin), so another web
+  page cannot make your browser change settings. Remember that `post_command` runs a shell command at every update: give the password only to
+  people you trust.
 - `--no-web-ui` (Settings > Web UI) shares only the file. The web UI is part of `--service` too (`service_serve`).
 - Favorites changed on the web are in the file at once; the terminal UI reads them again when it starts.
 

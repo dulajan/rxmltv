@@ -19,6 +19,7 @@ mod upload;
 mod tui;
 mod util;
 mod web;
+mod web_settings;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::error::Error;

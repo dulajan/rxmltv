@@ -16,6 +16,7 @@ use chrono::{NaiveDate, Utc};
 use tokio::sync::Mutex;
 
 use crate::guide::{self, Guide, GuideChannel};
+use crate::{config, progress, stats, upload, web_settings};
 use crate::imagecache::{self, Kind};
 use crate::notify::{self, Fired, Repeat, Rule, Rules, Scope};
 use crate::serve::{encode_component, percent_decode, Request};
@@ -150,6 +151,12 @@ pub struct Web {
     order_path: PathBuf,
     /// Where the notification list (`rxmltv.notifications`) and what was announced (`rxmltv.notified`) are.
     data_dir: PathBuf,
+    /// The settings file: the settings, the update and the upload work on it.
+    config_path: PathBuf,
+    serve_bind: String,
+    serve_port: u16,
+    update_job: SharedJob,
+    upload_job: SharedJob,
     notify_minutes: u32,
     notify_repeat: Repeat,
     notify_scope: Scope,
@@ -180,6 +187,11 @@ impl Web {
             favorites_path: config_path.with_extension("favorites"),
             order_path: config_path.with_extension("order"),
             data_dir,
+            config_path: config_path.to_path_buf(),
+            serve_bind: o.serve_bind.clone(),
+            serve_port: o.serve_port,
+            update_job: Arc::default(),
+            upload_job: Arc::default(),
             notify_minutes: o.notify_minutes,
             notify_repeat: o.notify_repeat,
             notify_scope: o.notify_scope,
@@ -270,6 +282,11 @@ impl Web {
         }
         let get = request.method == "GET" || request.method == "HEAD";
         let path = request.path.as_str();
+        if request.method == "POST" {
+            if let Some(refused) = self.check_post(request) {
+                return Some(refused);
+            }
+        }
         match (get, path) {
             (true, "/" | "/index.html") => Some(Response::asset("text/html; charset=utf-8", INDEX_HTML)),
             (true, "/app.js") => Some(Response::asset("text/javascript; charset=utf-8", APP_JS)),
@@ -280,9 +297,14 @@ impl Web {
                 Some(r)
             }
             (true, "/img") => Some(self.image(request).await),
+            (true, "/api/settings") => Some(self.settings_get()),
+            (true, "/api/update/status") => Some(self.update_status()),
+            (true, "/api/upload/status") => Some(self.upload_status()),
+            (true, "/api/share") => Some(self.share_info().await),
             (true, p) if p.starts_with("/api/") => Some(self.api(request).await),
             (false, "/api/favorite") if request.method == "POST" => Some(self.toggle_favorite(body)),
             (false, p) if request.method == "POST" && p.starts_with("/api/notification/") => Some(self.notification_post(p, body).await),
+            (false, p) if request.method == "POST" && p.starts_with("/api/") && p != "/api/favorite" => Some(self.admin_post(p, body).await),
             _ => None,
         }
     }
@@ -291,6 +313,11 @@ impl Web {
 
     async fn api(&self, request: &Request) -> Response {
         let query = parse_query(&request.query);
+        if request.path == "/api/info" {
+            // the page starts from this, with or without a guide (the settings and the update must stay reachable)
+            let data = self.data().await.ok();
+            return Response::json(self.info(data.as_deref(), Utc::now().timestamp()));
+        }
         let data = match self.data().await {
             Ok(data) => data,
             Err(e) => return Response::error(503, "Service Unavailable", &e),
@@ -299,7 +326,6 @@ impl Web {
         let now = Utc::now().timestamp();
 
         match request.path.as_str() {
-            "/api/info" => Response::json(self.info(&data, now)),
             "/api/channels" => {
                 let mut out = String::from("{\"c\":[");
                 for (n, &i) in data.order.iter().enumerate() {
@@ -328,6 +354,8 @@ impl Web {
                     return Response::error(400, "Bad Request", "Bad date");
                 };
                 let favorites = self.favorites();
+                let ui = self.options().ui;
+                let prime = if ui.highlight_primetime { prime_ts(day, ui.primetime) } else { None };
                 let ch = param(&query, "ch").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
                 let rules = self.rules();
                 let bells = if rules.is_empty() { Default::default() } else { notify::marked_airings(&rules, guide) };
@@ -341,6 +369,10 @@ impl Web {
                     let programme = &channel.programmes[p];
                     out.push_str(",\"st\":");
                     json_opt(&mut out, programme.sub_title.as_deref());
+                    out.push_str(",\"gc\":");
+                    json_list(&mut out, &ui.genre_colors_for(&programme.genres).iter().map(|c| c.to_string()).collect::<Vec<_>>());
+                    let on_at_prime = prime.is_some_and(|ts| programme.start.timestamp() <= ts && ts < end_ts(channel, p));
+                    out.push_str(&format!(",\"pt\":{}", u8::from(on_at_prime)));
                     out.push_str(",\"g\":");
                     json_str(&mut out, &programme.categories.join(", "));
                     out.push_str(",\"q\":");
@@ -495,29 +527,45 @@ impl Web {
         }
     }
 
-    fn info(&self, data: &Data, now: i64) -> String {
-        let guide = &data.guide;
+    /// What the page needs to start: the language, the login state, the display settings and, when there is a guide, what it holds.
+    fn info(&self, data: Option<&Data>, now: i64) -> String {
         let today = Utc::now().with_timezone(&chrono_tz::Europe::Prague).date_naive();
+        let o = self.options();
+        let ui = &o.ui;
         let mut out = String::from("{\"lang\":");
         json_str(&mut out, self.lang);
-        out.push_str(&format!(",\"readonly\":{},\"auth\":{}", !self.auth_required(), self.auth_required()));
+        out.push_str(&format!(",\"readonly\":{},\"auth\":{},\"guide\":{}", !self.auth_required(), self.auth_required(), data.is_some()));
         out.push_str(&format!(
             ",\"notify\":{{\"minutes\":{},\"repeat\":\"{}\",\"scope\":\"{}\"}}",
             self.notify_minutes,
             self.notify_repeat.code(),
             self.notify_scope.code()
         ));
+        out.push_str(&format!(
+            ",\"ui\":{{\"grid\":{},\"country\":{},\"quality\":{},\"new\":{},\"rerun\":{},\"prime\":\"{}\",\"highlight\":{},\"favorite\":",
+            ui.grid_layout,
+            ui.show_country,
+            ui.show_quality,
+            ui.show_new,
+            ui.show_rerun,
+            config::format_clock(ui.primetime),
+            ui.highlight_primetime
+        ));
+        json_str(&mut out, &ui.favorite_color);
+        out.push_str(",\"notifyColor\":");
+        json_str(&mut out, &ui.notify_color);
+        out.push('}');
         out.push_str(",\"file\":");
         json_str(&mut out, &self.output.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+        let (size, modified, channels, programmes) =
+            data.map(|d| (d.size, d.modified, d.guide.channels.len(), d.guide.programme_count)).unwrap_or_default();
         out.push_str(&format!(
-            ",\"size\":{},\"updated\":{},\"now\":{now},\"channels\":{},\"programmes\":{},\"today\":\"{}\",\"days\":[",
-            data.size,
-            data.modified,
-            guide.channels.len(),
-            guide.programme_count,
+            ",\"size\":{size},\"updated\":{modified},\"now\":{now},\"channels\":{channels},\"programmes\":{programmes},\"today\":\"{}\",\"days\":[",
             today.format("%Y-%m-%d")
         ));
-        out.push_str(&guide.dates.iter().map(|d| format!("\"{}\"", d.format("%Y-%m-%d"))).collect::<Vec<_>>().join(","));
+        if let Some(data) = data {
+            out.push_str(&data.guide.dates.iter().map(|d| format!("\"{}\"", d.format("%Y-%m-%d"))).collect::<Vec<_>>().join(","));
+        }
         out.push_str("]}");
         out
     }
@@ -704,6 +752,405 @@ impl Web {
                 r
             }
             _ => Response::error(502, "Bad Gateway", "The picture could not be fetched"),
+        }
+    }
+}
+
+// ---------- settings, update, upload and the other things the terminal UI does (all need the password) ----------
+
+/// An update or an upload that was started from the web UI.
+#[derive(Default)]
+struct Job {
+    running: bool,
+    code: Option<i32>,
+    error: Option<String>,
+    started: i64,
+    finished: i64,
+    percent: Option<f64>,
+    log: Vec<String>,
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+type SharedJob = Arc<std::sync::Mutex<Job>>;
+
+fn locked(job: &SharedJob) -> std::sync::MutexGuard<'_, Job> {
+    job.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn json_list(out: &mut String, items: &[String]) {
+    out.push('[');
+    for (n, item) in items.iter().enumerate() {
+        if n > 0 {
+            out.push(',');
+        }
+        json_str(out, item);
+    }
+    out.push(']');
+}
+
+/// Settings whose change only takes effect when the program is started again (the server itself, and what it started with).
+const NEEDS_RESTART: &[&str] =
+    &["serve_port", "serve_bind", "web_ui", "web_user", "web_password", "tui_serve", "service_serve", "output", "cache_dir", "update_times"];
+
+fn prime_ts(day: NaiveDate, minutes: u32) -> Option<i64> {
+    use chrono::TimeZone;
+    let time = day.and_hms_opt(minutes / 60, minutes % 60, 0)?;
+    chrono_tz::Europe::Prague.from_local_datetime(&time).earliest().map(|d| d.timestamp())
+}
+
+impl Web {
+    /// The settings as the settings file has them now (what the update and the upload use).
+    fn options(&self) -> Options {
+        if self.config_path.exists() {
+            config::load(&self.config_path).unwrap_or_default()
+        } else {
+            Options::default()
+        }
+    }
+
+    /// Changing settings, running an update and the like need the password: without one everybody who can reach the
+    /// server could run commands on this computer.
+    fn admin(&self) -> Result<(), Response> {
+        if self.auth_required() {
+            Ok(())
+        } else {
+            Err(Response::error(403, "Forbidden", "Set a web password to use this"))
+        }
+    }
+
+    /// A POST must come from this page: a custom header (which another site cannot add) and, when the browser says where
+    /// the request comes from, the same host.
+    fn check_post(&self, request: &Request) -> Option<Response> {
+        if request.header("x-rxmltv").is_none() {
+            return Some(Response::error(403, "Forbidden", "Missing X-Rxmltv header"));
+        }
+        if let (Some(origin), Some(host)) = (request.header("origin"), request.header("host")) {
+            let origin_host = origin.split_once("://").map(|(_, rest)| rest).unwrap_or(origin);
+            if !origin_host.eq_ignore_ascii_case(host) {
+                return Some(Response::error(403, "Forbidden", "Wrong origin"));
+            }
+        }
+        None
+    }
+
+    fn settings_get(&self) -> Response {
+        if let Err(refused) = self.admin() {
+            return refused;
+        }
+        let o = self.options();
+        let mut out = String::from("{\"file\":");
+        json_str(&mut out, &self.config_path.to_string_lossy());
+        out.push_str(",\"restart\":");
+        json_list(&mut out, &NEEDS_RESTART.iter().map(|k| k.to_string()).collect::<Vec<_>>());
+        out.push_str(",\"items\":[");
+        for (n, spec) in web_settings::schema().iter().enumerate() {
+            if n > 0 {
+                out.push(',');
+            }
+            let values = config::setting_values(&o, spec.key);
+            let first = values.first().cloned().unwrap_or_default();
+            out.push_str(&format!("{{\"k\":\"{}\",\"g\":", spec.key));
+            json_str(&mut out, spec.group);
+            out.push_str(",\"label\":");
+            json_str(&mut out, spec.label);
+            out.push_str(",\"help\":");
+            json_str(&mut out, spec.help);
+            match &spec.kind {
+                web_settings::Kind::Flag => out.push_str(&format!(",\"type\":\"flag\",\"v\":{}", first == "true")),
+                web_settings::Kind::Number(min, max) => {
+                    out.push_str(&format!(",\"type\":\"number\",\"min\":{min},\"max\":{max},\"v\":"));
+                    json_str(&mut out, &first);
+                }
+                web_settings::Kind::Text => {
+                    out.push_str(",\"type\":\"text\",\"v\":");
+                    json_str(&mut out, &first);
+                }
+                web_settings::Kind::Secret => out.push_str(&format!(",\"type\":\"secret\",\"set\":{}", !first.is_empty())),
+                web_settings::Kind::Choice(choices) => {
+                    out.push_str(",\"type\":\"choice\",\"choices\":");
+                    json_list(&mut out, &choices.iter().map(|c| c.to_string()).collect::<Vec<_>>());
+                    out.push_str(",\"v\":");
+                    json_str(&mut out, &first);
+                }
+                web_settings::Kind::List => {
+                    out.push_str(",\"type\":\"list\",\"v\":");
+                    json_list(&mut out, &values);
+                }
+            }
+            out.push('}');
+        }
+        out.push_str("]}");
+        Response::json(out)
+    }
+
+    /// `POST /api/settings` with `s.<key>=<value>` fields (a list: one entry per line): checks every change the way the
+    /// settings file is checked, and saves them all, or none if one is wrong.
+    fn settings_post(&self, body: &[u8]) -> Response {
+        let schema = web_settings::schema();
+        let mut changes: Vec<(String, Vec<String>)> = Vec::new();
+        for (name, value) in parse_query(&String::from_utf8_lossy(body)) {
+            let Some(key) = name.strip_prefix("s.") else { continue };
+            let Some(spec) = schema.iter().find(|s| s.key == key) else {
+                return Response::error(400, "Bad Request", "Unknown setting");
+            };
+            let values = match spec.kind {
+                web_settings::Kind::List => value.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect(),
+                _ => vec![value.trim().to_string()],
+            };
+            changes.push((key.to_string(), values));
+        }
+
+        let (new, errors) = config::apply_settings(&self.options(), &changes);
+        if !errors.is_empty() {
+            let mut out = String::from("{\"ok\":false,\"errors\":[");
+            for (n, (key, message)) in errors.iter().enumerate() {
+                if n > 0 {
+                    out.push(',');
+                }
+                out.push_str(&format!("[\"{key}\","));
+                json_str(&mut out, message);
+                out.push(']');
+            }
+            out.push_str("]}");
+            return Response::json(out);
+        }
+        match config::save(&self.config_path, &new) {
+            Ok(()) => Response::json("{\"ok\":true}".to_string()),
+            Err(e) => Response::error(500, "Internal Server Error", &e.to_string()),
+        }
+    }
+
+    fn job_json(job: &Job, out: &mut String) {
+        out.push_str(&format!(
+            "\"running\":{},\"code\":{},\"started\":{},\"finished\":{},\"error\":",
+            job.running,
+            job.code.map(|c| c.to_string()).unwrap_or_else(|| "null".to_string()),
+            job.started,
+            job.finished
+        ));
+        json_opt(out, job.error.as_deref());
+    }
+
+    fn update_status(&self) -> Response {
+        if let Err(refused) = self.admin() {
+            return refused;
+        }
+        let snapshot = progress::snapshot();
+        let mut out = String::from("{");
+        Web::job_json(&locked(&self.update_job), &mut out);
+        out.push_str(&format!(",\"done\":{},\"total\":{},\"current\":", snapshot.done, snapshot.total));
+        json_str(&mut out, &snapshot.current);
+        out.push_str(",\"log\":");
+        json_list(&mut out, &progress::log_lines(300));
+        out.push('}');
+        Response::json(out)
+    }
+
+    fn upload_status(&self) -> Response {
+        if let Err(refused) = self.admin() {
+            return refused;
+        }
+        let job = locked(&self.upload_job);
+        let mut out = String::from("{");
+        Web::job_json(&job, &mut out);
+        out.push_str(&format!(",\"percent\":{},\"log\":", job.percent.map(|p| format!("{p:.1}")).unwrap_or_else(|| "null".to_string())));
+        json_list(&mut out, &job.log);
+        out.push('}');
+        Response::json(out)
+    }
+
+    fn update_start(&self) -> Response {
+        let mut opts = self.options();
+        opts.serve = false;
+        opts.service = false;
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+        {
+            let mut job = locked(&self.update_job);
+            if job.running {
+                return Response::error(409, "Conflict", "An update is running");
+            }
+            *job = Job { running: true, started: Utc::now().timestamp(), cancel: Some(cancel_tx), ..Job::default() };
+        }
+        progress::reset();
+        stats::reset();
+        let was_quiet = progress::is_quiet();
+        progress::set_quiet(true); // the progress is read from here, not printed
+        let (state, handle) = (self.update_job.clone(), tokio::runtime::Handle::current());
+        std::thread::spawn(move || {
+            let result: Result<u8, String> = handle.block_on(async move {
+                tokio::select! {
+                    r = crate::run_all(opts) => r.map_err(|e| e.to_string()),
+                    _ = cancel_rx => Err("Cancelled.".to_string()),
+                }
+            });
+            progress::set_quiet(was_quiet);
+            let mut job = locked(&state);
+            job.running = false;
+            job.cancel = None;
+            job.finished = Utc::now().timestamp();
+            match result {
+                Ok(code) => job.code = Some(i32::from(code)),
+                Err(e) => job.error = Some(e),
+            }
+        });
+        Response::json("{\"ok\":true}".to_string())
+    }
+
+    fn upload_start(&self) -> Response {
+        let opts = self.options();
+        let file = match std::path::absolute(&opts.output) {
+            Ok(file) => file,
+            Err(e) => return Response::error(400, "Bad Request", &e.to_string()),
+        };
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+        {
+            let mut job = locked(&self.upload_job);
+            if job.running {
+                return Response::error(409, "Conflict", "An upload is running");
+            }
+            *job = Job { running: true, started: Utc::now().timestamp(), cancel: Some(cancel_tx), ..Job::default() };
+        }
+        let (state, handle, settings) = (self.upload_job.clone(), tokio::runtime::Handle::current(), opts.upload.clone());
+        std::thread::spawn(move || {
+            let events = state.clone();
+            let result: Result<(), String> = handle.block_on(async move {
+                tokio::select! {
+                    r = upload::upload(&settings, &file, move |event| {
+                        let mut job = locked(&events);
+                        match event {
+                            upload::Event::Progress(percent) => job.percent = Some(percent),
+                            upload::Event::Log(line) => job.log.push(line),
+                        }
+                    }) => r,
+                    _ = cancel_rx => Err("Cancelled.".to_string()),
+                }
+            });
+            let mut job = locked(&state);
+            job.running = false;
+            job.cancel = None;
+            job.finished = Utc::now().timestamp();
+            match result {
+                Ok(()) => job.code = Some(0),
+                Err(e) => job.error = Some(e),
+            }
+        });
+        Response::json("{\"ok\":true}".to_string())
+    }
+
+    fn job_cancel(job: &SharedJob) -> Response {
+        if let Some(cancel) = locked(job).cancel.take() {
+            let _ = cancel.send(());
+        }
+        Response::json("{\"ok\":true}".to_string())
+    }
+
+    async fn share_info(&self) -> Response {
+        if let Err(refused) = self.admin() {
+            return refused;
+        }
+        let name = self.output.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let addr = format!("{}:{}", self.serve_bind, self.serve_port).parse::<std::net::SocketAddr>().ok();
+        let urls = addr.map(|a| crate::serve::urls(a, &name)).unwrap_or_default();
+        let ui_urls = if self.ui { addr.map(|a| crate::serve::urls(a, "")).unwrap_or_default() } else { Vec::new() };
+        let mut out = String::from("{\"bind\":");
+        json_str(&mut out, &self.serve_bind);
+        out.push_str(&format!(",\"port\":{},\"ui\":{},\"user\":", self.serve_port, self.ui));
+        json_str(&mut out, &self.user);
+        out.push_str(",\"file\":");
+        json_str(&mut out, &name);
+        out.push_str(",\"urls\":");
+        json_list(&mut out, &urls);
+        out.push_str(",\"ui_urls\":");
+        json_list(&mut out, &ui_urls);
+        out.push('}');
+        Response::json(out)
+    }
+
+    /// `POST /api/channel/move` (`ch`, `dir=up|down`): moves a channel in the saved order, as K/J do in the terminal UI.
+    async fn channel_move(&self, form: &[(String, String)]) -> Response {
+        let data = match self.data().await {
+            Ok(data) => data,
+            Err(e) => return Response::error(503, "Service Unavailable", &e),
+        };
+        let Some(ch) = param(form, "ch").and_then(|v| v.parse::<usize>().ok()).filter(|&c| c < data.guide.channels.len()) else {
+            return Response::error(400, "Bad Request", "Bad request");
+        };
+        let mut order = data.order.clone();
+        let Some(at) = order.iter().position(|&c| c == ch) else { return Response::error(400, "Bad Request", "Bad request") };
+        let to = match param(form, "dir") {
+            Some("up") if at > 0 => at - 1,
+            Some("down") if at + 1 < order.len() => at + 1,
+            _ => return Response::json("{\"ok\":true}".to_string()),
+        };
+        order.swap(at, to);
+        let ids: Vec<String> = order.iter().map(|&c| data.guide.channels[c].id.clone()).collect();
+        if let Err(e) = crate::store::write_lines(&self.order_path, &ids) {
+            return Response::error(500, "Internal Server Error", &e.to_string());
+        }
+        *self.loaded.lock().await = None; // read the guide and the order again
+        Response::json("{\"ok\":true}".to_string())
+    }
+
+    async fn admin_post(&self, path: &str, body: &[u8]) -> Response {
+        if let Err(refused) = self.admin() {
+            return refused;
+        }
+        let form = parse_query(&String::from_utf8_lossy(body));
+        match path {
+            "/api/settings" => self.settings_post(body),
+            "/api/update/start" => self.update_start(),
+            "/api/update/cancel" => Web::job_cancel(&self.update_job),
+            "/api/upload/start" => self.upload_start(),
+            "/api/upload/cancel" => Web::job_cancel(&self.upload_job),
+            "/api/cache/purge" => {
+                let cache_dir = crate::util::expand_home(&self.options().cache_dir);
+                let pictures = imagecache::purge(&cache_dir);
+                match crate::fetcher::purge_cache(&cache_dir) {
+                    Ok(report) => Response::json(format!(
+                        "{{\"ok\":true,\"files\":{},\"bytes\":{}}}",
+                        report.files + pictures.files,
+                        report.bytes + pictures.bytes
+                    )),
+                    Err(e) => Response::error(500, "Internal Server Error", &e.to_string()),
+                }
+            }
+            "/api/channel/move" => self.channel_move(&form).await,
+            "/api/import/channels" | "/api/import/test" => {
+                let test = path.ends_with("/test");
+                let source = match param(&form, "line").map(crate::import::ImportSource::parse) {
+                    Some(Ok(source)) => source,
+                    Some(Err(e)) => return Response::error(400, "Bad Request", &e),
+                    None => return Response::error(400, "Bad Request", "Bad request"),
+                };
+                let parsed = match crate::import::fetch(&source).await.and_then(crate::import::into_text) {
+                    Ok(text) => crate::import::parse_xmltv_with(&text, &move |_, _| test),
+                    Err(e) => Err(e),
+                };
+                match parsed {
+                    Ok(imported) if test => Response::json(format!(
+                        "{{\"channels\":{},\"programmes\":{}}}",
+                        imported.channels.len(),
+                        imported.programmes.len()
+                    )),
+                    Ok(imported) => {
+                        let mut out = String::from("{\"c\":[");
+                        for (n, c) in imported.channels.iter().enumerate() {
+                            if n > 0 {
+                                out.push(',');
+                            }
+                            out.push('[');
+                            json_str(&mut out, &c.id);
+                            out.push(',');
+                            json_str(&mut out, &c.name);
+                            out.push(']');
+                        }
+                        out.push_str("]}");
+                        Response::json(out)
+                    }
+                    Err(e) => Response::error(502, "Bad Gateway", &e),
+                }
+            }
+            _ => Response::error(404, "Not Found", "Not found"),
         }
     }
 }
@@ -972,8 +1419,7 @@ mod tests {
     #[tokio::test]
     async fn favorites_can_only_be_changed_with_a_password() {
         let (open, dir) = setup("fav-open", "");
-        let mut post = get("/api/favorite", "");
-        post.method = "POST".into();
+        let post = post("/api/favorite");
         assert_eq!(open.handle(&post, b"title=Nautilus").await.unwrap().status, 403);
 
         let (web, dir2) = setup("fav", "secret");
@@ -992,6 +1438,7 @@ mod tests {
     fn post(path: &str) -> Request {
         let mut r = get(path, "");
         r.method = "POST".into();
+        r.headers.push(("x-rxmltv".into(), "1".into())); // what the page sends: a form of another site cannot
         r
     }
 
@@ -1054,6 +1501,110 @@ mod tests {
         // the service worker is served too
         let sw = open.handle(&get("/sw.js", ""), &[]).await.unwrap();
         assert!(text(&sw).contains("notificationclick") && sw.headers.iter().any(|(n, _)| *n == "Service-Worker-Allowed"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn the_settings_can_be_read_and_saved_with_a_password() {
+        let (open, dir) = setup("settings-open", "");
+        assert_eq!(open.handle(&get("/api/settings", ""), &[]).await.unwrap().status, 403);
+        assert_eq!(open.handle(&post("/api/settings"), b"s.days=3").await.unwrap().status, 403);
+
+        let (web, dir2) = setup("settings", "secret");
+        let shown = web.handle(&get("/api/settings", ""), &[]).await.unwrap();
+        let shown = text(&shown);
+        assert!(shown.contains("\"k\":\"days\"") && shown.contains("\"type\":\"flag\"") && shown.contains("\"type\":\"list\""), "{shown}");
+        assert!(shown.contains("\"k\":\"web_password\",") && shown.contains("\"set\":false"), "a secret is never sent");
+        assert!(shown.contains("\"restart\":[") && shown.contains("\"help\":\""));
+
+        // two good changes are saved to the settings file
+        let saved = web
+            .handle(&post("/api/settings"), b"s.days=11&s.import=https%3A%2F%2Fexample.com%2Fa.xml%0A%2Fsrv%2Fb.xml&s.use_server=false")
+            .await
+            .unwrap();
+        assert!(text(&saved).contains("\"ok\":true"), "{}", text(&saved));
+        let file = std::fs::read_to_string(dir2.join("rxmltv.conf")).unwrap();
+        assert!(file.contains("days = 11") && file.contains("import = https://example.com/a.xml") && file.contains("use_server = false"), "{file}");
+        let again = text(&web.handle(&get("/api/settings", ""), &[]).await.unwrap());
+        assert!(again.contains("\"v\":[\"https://example.com/a.xml\",\"/srv/b.xml\"]"), "{again}");
+
+        // a secret is set by sending it, and only then
+        web.handle(&post("/api/settings"), b"s.upload_password=hunter2").await.unwrap();
+        let after = text(&web.handle(&get("/api/settings", ""), &[]).await.unwrap());
+        assert!(after.contains("\"k\":\"upload_password\",") && !after.contains("hunter2"));
+        assert!(std::fs::read_to_string(dir2.join("rxmltv.conf")).unwrap().contains("upload_password = hunter2"));
+
+        // one wrong value: nothing is saved, and the setting is named
+        let refused = text(&web.handle(&post("/api/settings"), b"s.days=2&s.concurrency=99").await.unwrap());
+        assert!(refused.contains("\"ok\":false") && refused.contains("[\"concurrency\","), "{refused}");
+        assert!(std::fs::read_to_string(dir2.join("rxmltv.conf")).unwrap().contains("days = 11"));
+
+        // an unknown setting, and a request that does not come from the page
+        assert_eq!(web.handle(&post("/api/settings"), b"s.nothing=1").await.unwrap().status, 400);
+        let mut foreign = post("/api/settings");
+        foreign.headers.clear();
+        assert_eq!(web.handle(&foreign, b"s.days=3").await.unwrap().status, 403);
+        let mut other_site = post("/api/settings");
+        other_site.headers.push(("origin".into(), "http://evil.example".into()));
+        other_site.headers.push(("host".into(), "192.168.1.5:8080".into()));
+        assert_eq!(web.handle(&other_site, b"s.days=3").await.unwrap().status, 403);
+        let mut same_site = post("/api/settings");
+        same_site.headers.push(("origin".into(), "http://192.168.1.5:8080".into()));
+        same_site.headers.push(("host".into(), "192.168.1.5:8080".into()));
+        assert_eq!(web.handle(&same_site, b"s.days=3").await.unwrap().status, 200);
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    #[tokio::test]
+    async fn the_page_starts_without_a_guide_and_the_other_tabs_report_their_state() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-web-noguide", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut o = Options::default();
+        o.output = dir.join("missing.xml").to_string_lossy().to_string();
+        o.web_password = "secret".to_string();
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
+
+        // the guide is not there: the page can still start (to run the first update), the guide calls say so
+        let info = text(&web.handle(&get("/api/info", ""), &[]).await.unwrap());
+        assert!(info.contains("\"guide\":false") && info.contains("\"channels\":0") && info.contains("\"ui\":{\"grid\":false"), "{info}");
+        assert_eq!(web.handle(&get("/api/channels", ""), &[]).await.unwrap().status, 503);
+
+        let update = text(&web.handle(&get("/api/update/status", ""), &[]).await.unwrap());
+        assert!(update.contains("\"running\":false") && update.contains("\"log\":["), "{update}");
+        let upload = text(&web.handle(&get("/api/upload/status", ""), &[]).await.unwrap());
+        assert!(upload.contains("\"running\":false") && upload.contains("\"percent\":null"), "{upload}");
+        let share = text(&web.handle(&get("/api/share", ""), &[]).await.unwrap());
+        assert!(share.contains("\"port\":8080") && share.contains("\"file\":\"missing.xml\"") && share.contains("\"user\":\"rxmltv\""), "{share}");
+        // cancelling nothing is fine
+        assert_eq!(web.handle(&post("/api/update/cancel"), b"").await.unwrap().status, 200);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_channel_can_be_moved_in_the_saved_order() {
+        let (web, dir) = setup("move", "secret");
+        let first = |channels: &str| channels.split("\"c\":[[").nth(1).unwrap().split(',').next().unwrap().to_string();
+        assert_eq!(first(&text(&web.handle(&get("/api/channels", ""), &[]).await.unwrap())), "0");
+        assert_eq!(web.handle(&post("/api/channel/move"), b"ch=0&dir=down").await.unwrap().status, 200);
+        assert_eq!(std::fs::read_to_string(dir.join("rxmltv.order")).unwrap(), "cz-nova-5\ncz-ct1-2\n");
+        assert_eq!(first(&text(&web.handle(&get("/api/channels", ""), &[]).await.unwrap())), "1");
+        // the edge: nothing happens
+        assert_eq!(web.handle(&post("/api/channel/move"), b"ch=1&dir=up").await.unwrap().status, 200);
+        assert_eq!(web.handle(&post("/api/channel/move"), b"ch=9&dir=up").await.unwrap().status, 400);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn the_day_list_carries_genre_colours_and_primetime() {
+        let (web, dir) = setup("dots", "secret");
+        // the default rules colour documentaries; primetime 20:00 is on at 20:00-21:00 on both channels
+        let day = text(&web.handle(&get("/api/day", "ch=0&date=2099-10-29"), &[]).await.unwrap());
+        assert!(day.contains("\"pt\":1") && day.contains("\"gc\":["), "{day}");
+        // Zprávy (21:00) is not the primetime programme
+        let zpravy = day.split("\"t\":\"Zprávy\"").nth(1).unwrap();
+        assert!(zpravy.contains("\"pt\":0"), "{day}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

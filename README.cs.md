@@ -264,6 +264,18 @@ Server nabízí také **webové rozhraní**, prohlížeč programu pro počíta�
   `http://localhost`), takže dejte server za proxy s https (nginx, Caddy); na prostém http fungují jen upozornění na stránce.
   Pro upozornění při zavřeném prohlížeči použijte Apprise (viz Oznámení). Změna oznámení vyžaduje heslo webu; upozornění se
   zobrazují i bez něj.
+- **Všechno, co umí terminálové rozhraní.** Webové rozhraní má stejné karty. **Program**: rozložení seznam a mřížka, značky kvalita/NOVÉ/REPRÍZA,
+  kódy zemí, tečky žánrů, zvýraznění a skok na hlavní vysílací čas a posun stanic v uloženém pořadí. **Aktualizace**: spuštění, sledování
+  průběhu a záznamu, zrušení. **Nahrání**: spuštění, průběh, záznam. **Sdílení**: adresy. **Nastavení**: každé nastavení terminálového
+  rozhraní ve stejných skupinách a se stejnými nápovědami; seznamy (jednotlivé stanice, zdroje importu, barvy žánrů) se upravují po jednom
+  záznamu na řádek a zdroj importu lze vyzkoušet a vybrat jeho stanice. Nastavení se kontrolují stejně jako soubor nastavení a ukládají se do
+  něj, všechna, nebo žádné.
+- **Tyto věci vyžadují heslo webu**: Aktualizace, Nahrání, Sdílení, Nastavení a změny oblíbených, oznámení nebo pořadí stanic. Bez hesla je webové
+  rozhraní jen pro čtení a tyto karty jsou skryté. Změna se projeví u aktualizací a nahrávání hned a u samotného serveru (port, adresa,
+  přihlášení, webové rozhraní, výstupní soubor) po novém spuštění rxmltv; terminálové rozhraní načte soubor nastavení znovu, když se změní.
+  Požadavek, který něco mění, musí přijít z webového rozhraní samotného (hlavička, kterou posílá jen ta stránka, a stejný původ), takže jiná
+  webová stránka nemůže přimět váš prohlížeč měnit nastavení. Pamatujte, že `post_command` spouští při každé aktualizaci příkaz shellu: heslo
+  dávejte jen lidem, kterým věříte.
 - `--no-web-ui` (Nastavení > Webové rozhraní) sdílí jen soubor. Webové rozhraní je součástí i režimu `--service` (`service_serve`).
 - Oblíbené změněné na webu jsou v souboru hned; terminálové rozhraní je načte znovu při spuštění.
 
