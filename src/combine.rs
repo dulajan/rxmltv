@@ -188,7 +188,7 @@ mod tests {
         assert_eq!(c.name.as_deref(), Some("ČT :D / ČT art"));
         assert_eq!(Combine::parse(&c.to_line()).unwrap(), c);
         let plain = Combine::parse("a, b, c").unwrap();
-        assert_eq!((plain.members.len(), plain.name), (3, None));
+        assert_eq!((plain.members.len(), plain.name.clone()), (3, None));
         assert_eq!(plain.to_line(), "a, b, c");
         assert!(Combine::parse("only one").is_err());
         assert!(Combine::parse("a | name").is_err());
