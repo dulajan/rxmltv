@@ -90,6 +90,13 @@ Do not add English names after the Czech genres (categories).
 .TP
 .B \-\-no\-slovak\-genres
 Do not add Slovak names after the genres.
+.SS Combining channels
+.TP
+.BI \-\-combine " list"
+Write channels that share one station (ČT :D by day, ČT art at night) as one channel with the programmes of all of them in time
+order. The list is the channels by XMLTV id, id on the server or name (ignoring case and accents), separated by commas, then
+optionally \fB|\fR and the name of the combined channel: \fB"ČT :D, ČT art | ČT :D / ČT art"\fR. The first channel keeps its XMLTV id
+and logo. When one of the channels is selected the others are downloaded with it. May be given several times.
 .SS Importing other XMLTV files
 .TP
 .BI \-\-import " source"

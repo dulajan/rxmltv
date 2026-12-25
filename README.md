@@ -69,6 +69,7 @@ rxmltv [options]
 | `--lang <en\|cs\|sk>` | Language of the interface (default: from `LC_ALL` / `LANG`, else English) |
 | `--service` | Run as a service, without the terminal UI: update at the times in `update_times`, send Apprise notifications, share over HTTP if `service_serve` is on (see below and `docs/SERVICE.md`) |
 | `--import <source>` | Merge another XMLTV file into the guide; repeat it for several (see "Importing other XMLTV files") |
+| `--combine <list>` | Write channels that share one station as one channel (see "Combining channels"); repeat it for more |
 | `--no-server` | Do not download from the server: the guide is made from the `--import` sources only |
 | `--keep-days <n>` | Keep the programmes of the last `n` days (0 to 60) from the previous output file (default 0) |
 | `--download-images <off\|logos\|all>` | Right after the update download the channel logos, or the logos and the programme pictures, into the cache (default `off`) |
@@ -403,6 +404,22 @@ imported sources alone: the channels you choose with `only=` and their programme
 programmes of the last `n` days from the previous output file when the guide is updated, so that the days that have passed stay
 in the file (only for channels that are in the new guide; the file is read before it is replaced).
 
+#### Combining channels
+
+Some stations share one channel on the TV: ČT :D runs by day and ČT art at night, CS Film and CS Horror take turns. The server has them as
+separate channels. `--combine` (repeatable; `combine = ...` lines in the settings file; **Settings > Combined channels**, in the web UI
+the list of the same name) writes them as **one channel** with the programmes of all of them in time order:
+
+```sh
+rxmltv --groups cz --combine "ČT :D, ČT art | ČT :D / ČT art" --combine "CS Film, CS Horror"
+```
+
+Each channel is given by its XMLTV id (`rxmltv --list-channels`), its id on the server or its **name** (case and accents do not matter:
+`ČT :D`, `ct d`); after `|` comes the name of the combined channel (default: the names joined with ` / `). The **first** channel keeps its XMLTV
+id and logo, so a player that knew it keeps working. When one channel of a combination is selected the others are downloaded with it. A
+channel is in one combination only; a combination with fewer than two channels found does nothing (a message says which was not found). If
+two programmes start at the same moment, the one from the first channel stays.
+
 #### After an update: command and upload
 
 Both work from the terminal UI and from the command line (`--post-command`, `--upload`, or the settings file).
@@ -429,7 +446,7 @@ If either fails, the guide is still written and the exit code is 3.
 
 The settings file is plain text, one `key = value` per line: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, repeated `channel`, the yes/no options `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, repeated `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, repeated `import`, `combine`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` or `grid`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
 `upload_*` settings (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

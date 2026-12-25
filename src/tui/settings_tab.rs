@@ -12,6 +12,7 @@ use tokio::runtime::Handle;
 
 use super::files::{self, FilePicker};
 use super::genres::GenreEditor;
+use super::combine_editor::CombineEditor;
 use super::imports::ImportEditor;
 use super::input::Input;
 use super::picker::{Kind, Picker};
@@ -30,6 +31,7 @@ enum Item {
     Groups,
     Channels,
     Imports,
+    Combine,
     CleanCache,
     CompressCache,
     CachePictures,
@@ -91,7 +93,7 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 69] = [
+const ITEMS: [Item; 70] = [
     Item::Language,
     Item::UseServer,
     Item::Days,
@@ -102,6 +104,7 @@ const ITEMS: [Item; 69] = [
     Item::Groups,
     Item::Channels,
     Item::Imports,
+    Item::Combine,
     Item::CleanCache,
     Item::CompressCache,
     Item::CachePictures,
@@ -179,6 +182,7 @@ impl Item {
             Item::Groups => t!("Channel groups"),
             Item::Channels => t!("Individual channels"),
             Item::Imports => t!("Import XMLTV sources"),
+            Item::Combine => t!("Combined channels"),
             Item::CleanCache => t!("Clean the cache first"),
             Item::CompressCache => t!("Compress cache files"),
             Item::StripHdTv => t!("Strip HD / TV from names"),
@@ -251,6 +255,7 @@ impl Item {
             Item::CacheDir => t!("Downloaded files are kept here, so later runs only fetch what is new."),
             Item::Concurrency => t!("Downloads running at the same time. Be considerate to the server. Left/Right change it by one."),
             Item::Groups => t!("Enter opens the group picker. No groups and no channels picked means every channel."),
+            Item::Combine => t!("Channels that share one station (for example ČT :D by day and ČT art at night) are written as one channel, with all their programmes in time order. Enter opens the list."),
             Item::Imports => t!("Enter opens the list of other XMLTV files (http, https, dav, ftp, sftp, smb, nfs, file) to merge into the guide. They may be gzip-compressed."),
             Item::Channels => t!("Enter opens the channel picker: pick single channels, and optionally give them an XMLTV id of your own."),
             Item::CleanCache => t!("Before updating, delete cached files older than today and leftover temporary files."),
@@ -522,6 +527,10 @@ fn value_text(item: Item, o: &Options) -> String {
             n => t!("{count} picked", count = n),
         },
         Item::GenreColors => t!("{count} rules", count = o.ui.genre_colors.len()),
+        Item::Combine => match o.combines.len() {
+            0 => t!("(none)").to_string(),
+            n => t!("{count} combinations", count = n),
+        },
         Item::Imports => match o.imports.len() {
             0 => t!("(none)").to_string(),
             n => t!("{count} sources", count = n),
@@ -632,6 +641,7 @@ pub struct SettingsTab {
     picker: Option<Picker>,
     genres: Option<GenreEditor>,
     imports: Option<ImportEditor>,
+    combine: Option<CombineEditor>,
     files: Option<FilePicker>,
     dirty: bool,
     /// Enter was pressed once on "Purge the cache now"; the next Enter does it.
@@ -737,7 +747,7 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
 
 impl SettingsTab {
     pub fn new() -> Self {
-        SettingsTab { state: ListState::default(), index: 0, edit: None, picker: None, genres: None, imports: None, files: None, dirty: false, purge_armed: false }
+        SettingsTab { state: ListState::default(), index: 0, edit: None, picker: None, genres: None, imports: None, combine: None, files: None, dirty: false, purge_armed: false }
     }
 
     pub fn dirty(&self) -> bool {
@@ -753,12 +763,14 @@ impl SettingsTab {
     }
 
     pub fn captures_text(&self) -> bool {
-        self.edit.is_some() || self.picker.is_some() || self.genres.is_some() || self.imports.is_some() || self.files.is_some()
+        self.edit.is_some() || self.picker.is_some() || self.genres.is_some() || self.imports.is_some() || self.combine.is_some() || self.files.is_some()
     }
 
     pub fn hints(&self) -> &'static str {
         if let Some(picker) = &self.picker {
             picker.hints()
+        } else if let Some(combine) = &self.combine {
+            combine.hints()
         } else if let Some(imports) = &self.imports {
             imports.hints()
         } else if let Some(genres) = &self.genres {
@@ -794,6 +806,17 @@ impl SettingsTab {
             }
             if outcome.close {
                 self.picker = None;
+            }
+            return Action::None;
+        }
+
+        if let Some(combine) = self.combine.as_mut() {
+            let outcome = combine.on_key(key, o);
+            if outcome.changed {
+                self.dirty = true;
+            }
+            if outcome.close {
+                self.combine = None;
             }
             return Action::None;
         }
@@ -926,6 +949,10 @@ impl SettingsTab {
                 self.genres = Some(GenreEditor::open(o));
                 Action::None
             }
+            Item::Combine => {
+                self.combine = Some(CombineEditor::open(o));
+                Action::None
+            }
             Item::Imports => {
                 self.imports = Some(ImportEditor::open(o, handle.clone()));
                 Action::None
@@ -983,6 +1010,10 @@ impl SettingsTab {
     ) {
         if let Some(picker) = &mut self.picker {
             picker.draw(f, area, o);
+            return;
+        }
+        if let Some(combine) = &mut self.combine {
+            combine.draw(f, area, o);
             return;
         }
         if let Some(imports) = &mut self.imports {

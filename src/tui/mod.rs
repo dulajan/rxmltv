@@ -3,6 +3,7 @@
 
 mod favorites_tab;
 mod files;
+mod combine_editor;
 mod genres;
 mod guide_tab;
 mod images;

@@ -70,6 +70,7 @@ rxmltv [volby]
 | `--lang <en\|cs\|sk>` | Jazyk rozhraní (výchozí: podle `LC_ALL` / `LANG`, jinak angličtina) |
 | `--service` | Běh jako služba bez terminálového rozhraní: aktualizuje v časech z `update_times`, posílá oznámení přes Apprise a sdílí přes HTTP, je-li zapnuto `service_serve` (viz níže a `docs/SERVICE.md`) |
 | `--import <zdroj>` | Sloučí do programu další soubor XMLTV; lze opakovat (viz „Import dalších souborů XMLTV“) |
+| `--combine <seznam>` | Zapsat stanice, které sdílejí jedno vysílání, jako jednu stanici (viz „Sloučení stanic“); lze opakovat |
 | `--no-server` | Nestahovat ze serveru: program se vytvoří jen ze zdrojů `--import` |
 | `--keep-days <n>` | Ponechat pořady posledních `n` dnů (0 až 60) z předchozího výstupního souboru (výchozí 0) |
 | `--download-images <off\|logos\|all>` | Hned po aktualizaci stáhnout do mezipaměti loga stanic, nebo loga i obrázky pořadů (výchozí `off`) |
@@ -397,6 +398,22 @@ zdrojů: ze stanic, které vyberete pomocí `only=`, a jejich pořadů. Je potř
 ponechá pořady posledních `n` dnů z předchozího výstupního souboru, takže uplynulé dny v souboru zůstanou (jen u stanic, které jsou
 v novém programu; soubor se čte dřív, než se nahradí).
 
+#### Sloučení stanic
+
+Některé stanice sdílejí v televizi jeden kanál: ČT :D vysílá ve dne a ČT art v noci, CS Film a CS Horror se střídají. Server je má jako
+samostatné stanice. `--combine` (lze opakovat; řádky `combine = ...` v souboru nastavení; **Nastavení > Sloučené stanice**, ve webovém
+rozhraní stejnojmenný seznam) je zapíše jako **jednu stanici** s pořady všech v časovém pořadí:
+
+```sh
+rxmltv --groups cz --combine "ČT :D, ČT art | ČT :D / ČT art" --combine "CS Film, CS Horror"
+```
+
+Každá stanice se zadá id XMLTV (`rxmltv --list-channels`), id na serveru nebo **názvem** (na velikosti písmen a diakritice nezáleží:
+`ČT :D`, `ct d`); za `|` je název sloučené stanice (výchozí: názvy spojené ` / `). **První** stanice si ponechá své id XMLTV a logo, takže přehrávač,
+který ji znal, funguje dál. Když je vybrána jedna stanice sloučení, ostatní se stáhnou s ní. Stanice patří nejvýše do jednoho sloučení;
+sloučení, u kterého se našly méně než dvě stanice, nic nedělá (zpráva řekne, která se nenašla). Začnou-li dva pořady ve stejnou chvíli,
+zůstane ten z první stanice.
+
 #### Po aktualizaci: příkaz a nahrání
 
 Obojí funguje z terminálového rozhraní i z příkazové řádky (`--post-command`, `--upload` nebo soubor nastavení).
@@ -423,7 +440,7 @@ Pokud selže cokoli z toho, program je přesto zapsán a návratový kód je 3.
 
 Soubor nastavení je prostý text, jeden `klíč = hodnota` na řádek: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, opakované `channel`, volby ano/ne `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
-`keep_empty_channels`, `no_images`, opakované `import`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` nebo `sk`), volby zobrazení `show_country`, `show_quality`,
+`keep_empty_channels`, `no_images`, opakované `import`, `combine`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` nebo `sk`), volby zobrazení `show_country`, `show_quality`,
 `show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` nebo `grid`), `favorite_color`, opakované `genre_color = klíčové slovo = barva`, a `post_command` a
 nastavení `upload_*` (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).

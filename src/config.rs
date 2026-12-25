@@ -328,6 +328,7 @@ pub fn parse(text: &str) -> Result<Options, String> {
                 }
                 o.ui.genre_colors.push(GenreColor { keyword: keyword.to_string(), color: color.to_string() });
             }
+            "combine" => o.combines.push(crate::combine::Combine::parse(value).map_err(|m| at(number, m))?),
             "import" => o.imports.push(crate::import::ImportSource::parse(value).map_err(|m| at(number, m))?),
             "web_ui" => o.web_ui = flag("web_ui")?,
             "web_user" => o.web_user = text_value("web_user")?,
@@ -449,6 +450,9 @@ pub fn to_text(o: &Options) -> String {
 
     let _ = writeln!(s, "\n# After an update. {{file}} in the command is the output file.");
     let _ = writeln!(s, "use_server = {}", o.use_server);
+    for combine in &o.combines {
+        let _ = writeln!(s, "combine = {}", combine.to_line());
+    }
     for source in &o.imports {
         let _ = writeln!(s, "import = {}", source.to_line());
     }
@@ -617,6 +621,9 @@ pub fn command_line(o: &Options) -> String {
     }
     if o.web_user != d.web_user {
         parts.push(format!("--web-user {}", quote(&o.web_user)));
+    }
+    for combine in &o.combines {
+        parts.push(format!("--combine {}", quote(&combine.to_line())));
     }
     for source in &o.imports {
         parts.push(format!("--import {}", quote(&source.to_line())));
@@ -863,6 +870,22 @@ mod tests {
         assert!(errors.is_empty() && none.ui.genre_colors.is_empty());
         assert!(with_setting("a = 1\nb = 2\n", "a", &["3".to_string()]).starts_with("a = 3\nb = 2"));
         assert_eq!(with_setting("a = 1\n", "z", &["9".to_string()]), "a = 1\nz = 9\n");
+    }
+
+    #[test]
+    fn combined_channels_are_saved() {
+        let mut o = Options::default();
+        o.combines = vec![
+            crate::combine::Combine::parse("ČT :D, ČT art | ČT :D / ČT art").unwrap(),
+            crate::combine::Combine::parse("cs film, cs horror").unwrap(),
+        ];
+        let back = parse(&to_text(&o)).unwrap();
+        assert_eq!(back.combines, o.combines);
+        assert!(command_line(&o).contains("--combine"), "{}", command_line(&o));
+        assert!(parse("combine = just one").unwrap_err().contains("line 1"));
+        // the web UI edits them as a list setting
+        let (new, errors) = apply_settings(&Options::default(), &[("combine".to_string(), vec!["a, b".to_string()])]);
+        assert!(errors.is_empty() && new.combines.len() == 1);
     }
 
     #[test]

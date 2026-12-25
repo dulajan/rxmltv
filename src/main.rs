@@ -1,3 +1,4 @@
+mod combine;
 mod config;
 mod service;
 mod enrichment;
@@ -67,6 +68,9 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --import <source>   Merge another XMLTV file into the guide. A source is an address (http, https, dav, ftp, ftps,
                       sftp, smb, nfs, file:// or a path; .gz is unpacked), then optionally key=PATH (sftp key) and
                       insecure. A user name and password go in the address. Repeat it for several sources
+  --combine <list>    Write channels that share one station (ČT :D by day, ČT art by night) as one channel, with the
+                      programmes of all of them in time order. The list is the channels by XMLTV id, id or name,
+                      separated by commas, and optionally | and a name: "ČT :D, ČT art | ČT :D / ČT art". Repeat it
   --no-server         Do not download from the server: the guide is made from the --import sources only
   --keep-days <n>     Keep the programmes of the last n days (0 to 60) from the previous output file (default 0)
   --download-images <off|logos|all>
@@ -138,6 +142,8 @@ pub struct Options {
     /// The login of the HTTP server (HTTP Basic). An empty password: no login, and the web UI cannot change favorites.
     pub web_user: String,
     pub web_password: String,
+    /// Channels that share one station and are written as one channel (--combine).
+    pub combines: Vec<combine::Combine>,
     /// Download from the server (--no-server: only the imports are used).
     pub use_server: bool,
     /// Programmes of this many earlier days stay in the guide when it is updated (from the previous output file).
@@ -206,6 +212,7 @@ impl Default for Options {
             serve_port: 8080,
             serve_bind: "0.0.0.0".to_string(),
             imports: Vec::new(),
+            combines: Vec::new(),
             web_ui: true,
             web_user: "rxmltv".to_string(),
             web_password: String::new(),
@@ -544,6 +551,7 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--serve" => o.serve = true,
             "--service" => o.service = true,
             "--no-server" => o.use_server = false,
+            "--combine" => o.combines.push(combine::Combine::parse(&take_value(name, inline, args, &mut i)?)?),
             "--no-web-ui" => o.web_ui = false,
             "--web-user" => o.web_user = take_value(name, inline, args, &mut i)?,
             "--no-picture-cache" => o.cache_pictures = false,
@@ -1224,6 +1232,11 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
         }
     }
 
+    let channels = if opts.combines.is_empty() {
+        channels
+    } else {
+        combine::include_members(channels, &parse_channels(&raw, None, &[]), &opts.combines)
+    };
     channels
     };
 
@@ -1256,6 +1269,13 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
         let mut pending = PendingTasks(VecDeque::new());
         let (mut next, mut done) = (0usize, 0usize);
         let mut buffer = String::new();
+        // channels that share one station are written as one channel
+        let groups = combine::groups(&opts.combines, &channels);
+        for group in &groups {
+            let names: Vec<&str> = group.members.iter().map(|&i| channels[i].name.as_str()).collect();
+            progress::info(t!("Combined into one channel \"{name}\": {channels}", name = group.name, channels = names.join(", ")));
+        }
+        let mut combiner = combine::Combiner::new(&groups, &channels);
 
         while next < channels.len() || !pending.0.is_empty() {
             while next < channels.len() && pending.0.len() < window {
@@ -1274,8 +1294,10 @@ async fn run(opts: Options) -> Result<u8, BoxError> {
             // Results are consumed in channel order, so the output is deterministic.
             let Some((channel, handle)) = pending.0.pop_front() else { break };
             let list = handle.await?;
+            // a channel that shares its station waits until the whole combination is here
+            let ready = combiner.add(Arc::clone(&channel), list);
 
-            if !list.is_empty() || opts.keep_empty_channels {
+            if let Some((channel, list)) = ready.filter(|(_, list)| !list.is_empty() || opts.keep_empty_channels) {
                 written.push(Arc::clone(&channel));
 
                 let started = Instant::now();
