@@ -1,0 +1,60 @@
+# The graphical client of rxmltv, made with egui (https://www.egui.rs/): a desktop app (Linux, macOS, Windows, FreeBSD),
+# an Android app and a web app (WebAssembly) that the rxmltv server can serve. It talks to the JSON API of an
+# `rxmltv --serve` / `--service` server, the same one the built-in web page uses.
+#
+# This is a separate crate (its own workspace), so building rxmltv itself never builds it:
+#   cd gui && cargo run --release                         the desktop app
+#   cd gui && trunk build --release                       the web app, in gui/dist (see docs/GUI.md)
+[package]
+name = "rxmltv-gui"
+version = "0.1.37"
+edition = "2021"
+rust-version = "1.85"
+description = "Desktop, mobile and web client of rxmltv, made with egui"
+license = "Unlicense"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "rxmltv-gui"
+path = "src/main.rs"
+
+# egui and eframe are pinned: their API changes with nearly every release. 0.31 builds with Rust 1.81 and newer.
+[dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "persistence"] }
+egui_extras = { version = "=0.31.1", default-features = false, features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+ehttp = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["x11", "wayland"] }
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Element"] }
+
+# Android: not tested. Build with cargo-apk or xbuild; the entry point is `android_main` in src/lib.rs.
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["android-native-activity"] }
+winit = { version = "0.30", features = ["android-native-activity"] }
+android_logger = "0.14"
+
+[package.metadata.android]
+package = "eu.rxmltv.gui"
+apk_name = "rxmltv"
+
+[package.metadata.android.application]
+label = "rxmltv"
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true

@@ -281,6 +281,13 @@ Server ponúka aj **webové rozhranie**, prehliadač programu pre počítač aj 
 - `--no-web-ui` (Nastavenia > Webové rozhranie) zdieľa len súbor. Webové rozhranie je súčasťou aj režimu `--service` (`service_serve`).
 - Obľúbené zmenené na webe sú v súbore hneď; terminálové rozhranie ich načíta znova pri spustení.
 
+#### Grafický klient (počítač, web, Android)
+
+`gui/` je grafický klient vytvorený pomocou [egui](https://www.egui.rs/): aplikácia pre Linux, macOS, Windows a FreeBSD, webová aplikácia
+(WebAssembly), ktorú server ponúka na `/`, keď ju dáte do `~/.rxmltv/web` (alebo `--web-dir`; vstavaná stránka ostáva na `/classic`),
+a aplikácia pre Android (neskúšaná). Má karty terminálového rozhrania a s rxmltv serverom hovorí cez rovnaké API ako webová stránka. Prečo egui a ako
+ho zostaviť: [docs/GUI.md](docs/GUI.md). Vo vydaniach sú aplikácie pre počítače, `rxmltv-web.tar.gz` a balík pre Android.
+
 #### Oznámenia
 
 Relácia vám môže dať vedieť pred začiatkom. Stlačte `b` pri relácii v programe (alebo pridajte názov na karte

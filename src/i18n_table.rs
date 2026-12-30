@@ -552,4 +552,6 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("The first channel keeps its id and logo. The other channels are downloaded with it.", "První stanice si ponechá své id a logo. Ostatní stanice se stáhnou spolu s ní.", "Prvá stanica si ponechá svoje id a logo. Ostatné stanice sa stiahnu spolu s ňou."),
     ("Add a combination", "Přidat sloučení", "Pridať zlúčenie"),
     ("Edit the combination", "Upravit sloučení", "Upraviť zlúčenie"),
+    ("Web UI files folder", "Složka souborů webového rozhraní", "Priečinok súborov webového rozhrania"),
+    ("A folder with the web app of the GUI (rxmltv-gui built for the web). The server serves it at the address of the HTTP server instead of the built-in page, which stays at /classic. Empty: ~/.rxmltv/web, if it has an index.html.", "Složka s webovou aplikací grafického rozhraní (rxmltv-gui sestavené pro web). Server ji nabízí na adrese serveru HTTP místo vestavěné stránky, která zůstává na /classic. Prázdné: ~/.rxmltv/web, pokud obsahuje index.html.", "Priečinok s webovou aplikáciou grafického rozhrania (rxmltv-gui zostavené pre web). Server ju ponúka na adrese servera HTTP namiesto vstavanej stránky, ktorá ostáva na /classic. Prázdne: ~/.rxmltv/web, ak obsahuje index.html."),
 ];

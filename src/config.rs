@@ -333,6 +333,7 @@ pub fn parse(text: &str) -> Result<Options, String> {
             "web_ui" => o.web_ui = flag("web_ui")?,
             "web_user" => o.web_user = text_value("web_user")?,
             "web_password" => o.web_password = value.to_string(),
+            "web_dir" => o.web_dir = value.to_string(),
             "use_server" => o.use_server = flag("use_server")?,
             "cache_pictures" => o.cache_pictures = flag("cache_pictures")?,
             "keep_days" => o.keep_days = crate::parse_range("keep_days", value, 0, 60).map_err(|m| at(number, m))?,
@@ -411,6 +412,7 @@ pub fn to_text(o: &Options) -> String {
     let _ = writeln!(s, "web_ui = {}", o.web_ui);
     let _ = writeln!(s, "web_user = {}", o.web_user);
     let _ = writeln!(s, "web_password = {}", o.web_password);
+    let _ = writeln!(s, "web_dir = {}", o.web_dir);
     let _ = writeln!(s, "\n# Running as a service (rxmltv --service): update at these times of day, also share over HTTP");
     let times: Vec<String> = o.update_times.iter().map(|m| format_clock(*m)).collect();
     let _ = writeln!(s, "update_times = {}", times.join(", "));
@@ -618,6 +620,9 @@ pub fn command_line(o: &Options) -> String {
     }
     if !o.web_ui {
         parts.push("--no-web-ui".to_string());
+    }
+    if o.web_dir != d.web_dir {
+        parts.push(format!("--web-dir {}", quote(&o.web_dir)));
     }
     if o.web_user != d.web_user {
         parts.push(format!("--web-user {}", quote(&o.web_user)));

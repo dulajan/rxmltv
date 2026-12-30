@@ -83,6 +83,7 @@ enum Item {
     ServePort,
     ServeBind,
     WebUi,
+    WebDir,
     WebUser,
     WebPassword,
     UpdateTimes,
@@ -93,7 +94,7 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 70] = [
+const ITEMS: [Item; 71] = [
     Item::Language,
     Item::UseServer,
     Item::Days,
@@ -156,6 +157,7 @@ const ITEMS: [Item; 70] = [
     Item::ServePort,
     Item::ServeBind,
     Item::WebUi,
+    Item::WebDir,
     Item::WebUser,
     Item::WebPassword,
     Item::UpdateTimes,
@@ -231,6 +233,7 @@ impl Item {
             Item::ServePort => t!("HTTP port"),
             Item::ServeBind => t!("HTTP address"),
             Item::WebUi => t!("Web UI"),
+            Item::WebDir => t!("Web UI files folder"),
             Item::WebUser => t!("Web UI: user name"),
             Item::WebPassword => t!("Web UI: password"),
             Item::UpdateTimes => t!("Update times (service)"),
@@ -305,6 +308,7 @@ impl Item {
             Item::TuiServe => t!("Share the output file over HTTP while the terminal UI is open (see the Share tab). To share without the UI, run rxmltv --serve."),
             Item::ServePort => t!("The port of the HTTP server (1 to 65535). Ports below 1024 usually need extra rights. Changes apply at once."),
             Item::WebUi => t!("Serve the web UI, a guide browser for PC and phone, at the address of the HTTP server (next to the XMLTV file)."),
+            Item::WebDir => t!("A folder with the web app of the GUI (rxmltv-gui built for the web). The server serves it at the address of the HTTP server instead of the built-in page, which stays at /classic. Empty: ~/.rxmltv/web, if it has an index.html."),
             Item::WebUser => t!("The user name for the login of the HTTP server (HTTP Basic login). It protects the web UI and the XMLTV file."),
             Item::WebPassword => t!("The password for the login. Empty: no login, and the web UI cannot change favorites. Saved as plain text in the settings file (readable only by you on Linux/macOS); sent unencrypted over http. Empty: $RXMLTV_WEB_PASSWORD, if set."),
             Item::ServeBind => t!("The address the HTTP server listens on: 0.0.0.0 (all IPv4 networks), :: (all, including IPv6) or 127.0.0.1 (only this computer). The file is public to everyone who can reach it."),
@@ -400,6 +404,7 @@ impl Item {
                 | Item::UploadPassphrase
                 | Item::ServePort
                 | Item::ServeBind
+                | Item::WebDir
                 | Item::WebUser
                 | Item::WebPassword
         )
@@ -498,6 +503,7 @@ fn text_of(item: Item, o: &Options) -> String {
         Item::UploadPassphrase => o.upload.key_passphrase.clone(),
         Item::ServePort => o.serve_port.to_string(),
         Item::ServeBind => o.serve_bind.clone(),
+        Item::WebDir => o.web_dir.clone(),
         Item::WebUser => o.web_user.clone(),
         Item::WebPassword => o.web_password.clone(),
         Item::NotifyColor => o.ui.notify_color.clone(),
@@ -584,6 +590,7 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::Primetime
         | Item::ServePort
         | Item::ServeBind
+        | Item::WebDir
         | Item::WebUser => text_of(item, o),
         Item::CleanCache
         | Item::CompressCache
@@ -732,6 +739,7 @@ fn commit(item: Item, text: &str, o: &mut Options) -> Result<(), String> {
                 .ok_or_else(|| t!("The port must be a number from 1 to 65535.").to_string())?;
         }
         Item::ServeBind => o.serve_bind = not_empty(t!("The HTTP address"))?,
+        Item::WebDir => o.web_dir = text.trim().to_string(),
         Item::WebUser => o.web_user = not_empty(t!("The user name"))?,
         Item::WebPassword => o.web_password = text.to_string(),
         Item::UploadUser => o.upload.username = text.to_string(),

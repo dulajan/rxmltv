@@ -151,6 +151,8 @@ pub struct Web {
     order_path: PathBuf,
     /// Where the notification list (`rxmltv.notifications`) and what was announced (`rxmltv.notified`) are.
     data_dir: PathBuf,
+    /// A folder with the web app of the GUI (rxmltv-gui built for the web): served at `/` instead of the built-in page.
+    web_dir: Option<PathBuf>,
     /// The settings file: the settings, the update and the upload work on it.
     config_path: PathBuf,
     serve_bind: String,
@@ -172,6 +174,11 @@ impl Web {
 
     /// Like `new`, with the folder of the notification files given (tests use their own).
     pub fn new_in(o: &Options, config_path: &Path, data_dir: PathBuf) -> Arc<Web> {
+        let web_dir = if o.web_dir.trim().is_empty() {
+            [data_dir.join("web"), PathBuf::from("/usr/share/rxmltv/web")].into_iter().find(|d| d.join("index.html").is_file())
+        } else {
+            Some(crate::util::expand_home(o.web_dir.trim()))
+        };
         let password = if o.web_password.is_empty() {
             std::env::var("RXMLTV_WEB_PASSWORD").unwrap_or_default()
         } else {
@@ -187,6 +194,7 @@ impl Web {
             favorites_path: config_path.with_extension("favorites"),
             order_path: config_path.with_extension("order"),
             data_dir,
+            web_dir,
             config_path: config_path.to_path_buf(),
             serve_bind: o.serve_bind.clone(),
             serve_port: o.serve_port,
@@ -282,12 +290,20 @@ impl Web {
         }
         let get = request.method == "GET" || request.method == "HEAD";
         let path = request.path.as_str();
+        if get {
+            if let Some(dir) = &self.web_dir {
+                if let Some(file) = static_file(dir, path).await {
+                    return Some(file);
+                }
+            }
+        }
         if request.method == "POST" {
             if let Some(refused) = self.check_post(request) {
                 return Some(refused);
             }
         }
         match (get, path) {
+            (true, "/classic" | "/classic/") => Some(Response::asset("text/html; charset=utf-8", INDEX_HTML)),
             (true, "/" | "/index.html") => Some(Response::asset("text/html; charset=utf-8", INDEX_HTML)),
             (true, "/app.js") => Some(Response::asset("text/javascript; charset=utf-8", APP_JS)),
             (true, "/style.css") => Some(Response::asset("text/css; charset=utf-8", STYLE_CSS)),
@@ -790,7 +806,7 @@ fn json_list(out: &mut String, items: &[String]) {
 
 /// Settings whose change only takes effect when the program is started again (the server itself, and what it started with).
 const NEEDS_RESTART: &[&str] =
-    &["serve_port", "serve_bind", "web_ui", "web_user", "web_password", "tui_serve", "service_serve", "output", "cache_dir", "update_times"];
+    &["web_dir", "serve_port", "serve_bind", "web_ui", "web_user", "web_password", "tui_serve", "service_serve", "output", "cache_dir", "update_times"];
 
 fn prime_ts(day: NaiveDate, minutes: u32) -> Option<i64> {
     use chrono::TimeZone;
@@ -1153,6 +1169,41 @@ impl Web {
             _ => Response::error(404, "Not Found", "Not found"),
         }
     }
+}
+
+/// A file of the web app of the GUI. Only plain file names (the build puts everything in one folder) and `/` for the page.
+async fn static_file(dir: &Path, path: &str) -> Option<Response> {
+    let name = match path.trim_start_matches('/') {
+        "" => "index.html",
+        name => name,
+    };
+    let plain = !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    if !plain {
+        return None;
+    }
+    let body = tokio::fs::read(dir.join(name)).await.ok()?;
+    let content_type = match name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).as_deref() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
+        Some("wasm") => "application/wasm",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") | Some("webmanifest") => "application/json",
+        Some("png") => "image/png",
+        Some("svg") => "image/svg+xml",
+        Some("ico") => "image/x-icon",
+        _ => "application/octet-stream",
+    };
+    let mut r = Response::new(200, "OK", content_type, body);
+    r.headers.push(("Cache-Control", "no-cache".to_string()));
+    if name.ends_with(".html") {
+        // the page of an egui web app starts its WebAssembly from a small inline script
+        r.headers.push((
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'"
+                .to_string(),
+        ));
+    }
+    Some(r)
 }
 
 /// The path that serves a picture through the server.
@@ -1605,6 +1656,38 @@ mod tests {
         // Zprávy (21:00) is not the primetime programme
         let zpravy = day.split("\"t\":\"Zprávy\"").nth(1).unwrap();
         assert!(zpravy.contains("\"pt\":0"), "{day}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn the_web_app_of_the_gui_is_served_from_a_folder() {
+        let dir = std::env::temp_dir().join(format!("rxmltv-test-{}-web-gui", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app")).unwrap();
+        std::fs::write(dir.join("app/index.html"), "<title>gui</title>").unwrap();
+        std::fs::write(dir.join("app/rxmltv-gui-1a2b_bg.wasm"), [0u8, 0x61, 0x73, 0x6d]).unwrap();
+        std::fs::write(dir.join("app/rxmltv-gui-1a2b.js"), "export default 1;").unwrap();
+        std::fs::write(dir.join("secret.txt"), "no").unwrap();
+        let mut o = Options::default();
+        o.output = dir.join("xmltv.xml").to_string_lossy().to_string();
+        o.web_dir = dir.join("app").to_string_lossy().to_string();
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
+
+        // the page, the script and the WebAssembly, with the right types
+        let page = web.handle(&get("/", ""), &[]).await.unwrap();
+        assert!(text(&page).contains("<title>gui</title>"));
+        assert!(page.headers.iter().any(|(n, v)| *n == "Content-Security-Policy" && v.contains("wasm-unsafe-eval")));
+        let wasm = web.handle(&get("/rxmltv-gui-1a2b_bg.wasm", ""), &[]).await.unwrap();
+        assert_eq!((wasm.content_type.as_str(), wasm.body.len()), ("application/wasm", 4));
+        assert!(web.handle(&get("/rxmltv-gui-1a2b.js", ""), &[]).await.unwrap().content_type.starts_with("text/javascript"));
+
+        // nothing outside the folder, nothing in sub folders, and the API and the built-in page stay
+        for bad in ["/../secret.txt", "/..", "/.hidden", "/a/b.js", "/%2e%2e/secret.txt"] {
+            let answer = web.handle(&get(bad, ""), &[]).await;
+            assert!(answer.map(|r| r.status == 404 || !text(&r).contains("no")).unwrap_or(true), "{bad}");
+        }
+        assert!(text(&web.handle(&get("/classic", ""), &[]).await.unwrap()).contains("<title>rxmltv</title>"));
+        assert_eq!(web.handle(&get("/api/info", ""), &[]).await.unwrap().status, 200);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -156,6 +156,10 @@ The web UI shows alerts in the browser when a programme with a notification is a
 With a password it also has the Update, Upload, Share and Settings tabs of the terminal UI (the settings are edited in the settings file),
 and a request that changes something must carry the header \\fBX\\-Rxmltv\\fR that only the page sends.
 .TP
+.BI \-\-web\-dir " folder"
+Serve the web app of the GUI (rxmltv-gui built for the web) from this folder at \fB/\fR; the built-in page stays at \fB/classic\fR.
+Default: \fB~/.rxmltv/web\fR, if it has an index.html.
+.TP
 .BI \-\-web\-user " name"
 The user name for the login of the HTTP server (default \fBrxmltv\fR). The password is the setting \fBweb_password\fR, or the
 environment variable \fBRXMLTV_WEB_PASSWORD\fR. With a password everything the server serves asks for it (HTTP Basic);

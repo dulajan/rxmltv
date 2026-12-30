@@ -280,6 +280,13 @@ Server nabízí také **webové rozhraní**, prohlížeč programu pro počíta�
 - `--no-web-ui` (Nastavení > Webové rozhraní) sdílí jen soubor. Webové rozhraní je součástí i režimu `--service` (`service_serve`).
 - Oblíbené změněné na webu jsou v souboru hned; terminálové rozhraní je načte znovu při spuštění.
 
+#### Grafický klient (počítač, web, Android)
+
+`gui/` je grafický klient vytvořený pomocí [egui](https://www.egui.rs/): aplikace pro Linux, macOS, Windows a FreeBSD, webová aplikace
+(WebAssembly), kterou server nabízí na `/`, když ji dáte do `~/.rxmltv/web` (nebo `--web-dir`; vestavěná stránka zůstává na `/classic`),
+a aplikace pro Android (nezkoušená). Má karty terminálového rozhraní a s rxmltv serverem mluví přes stejné API jako webová stránka. Proč egui a jak
+ho sestavit: [docs/GUI.md](docs/GUI.md). Ve vydáních jsou aplikace pro počítače, `rxmltv-web.tar.gz` a balíček pro Android.
+
 #### Oznámení
 
 Pořad vám může dát vědět před začátkem. Stiskněte `b` u pořadu v programu (nebo přidejte název na kartě

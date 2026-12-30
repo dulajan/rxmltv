@@ -1,0 +1,152 @@
+# Builds the graphical client (gui/, made with egui): the desktop app for Linux, macOS, Windows and FreeBSD, the web app
+# (WebAssembly, served by the rxmltv server) and, untested, the Android app. These builds are separate from the main
+# program: when one fails the main build and release are not affected. On a tag starting with "v" the results are added to
+# the release that build.yml makes.
+name: gui
+
+on:
+  push:
+    branches: [main]
+    paths: ["gui/**", ".github/workflows/gui.yml"]
+    tags: ["v*"]
+  pull_request:
+    paths: ["gui/**", ".github/workflows/gui.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: gui (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: "" }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, ext: "" }
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc, ext: ".exe" }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, ext: "" }
+          - { name: macos-x64, os: macos-13, target: x86_64-apple-darwin, ext: "" }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui
+      - name: Build
+        working-directory: gui
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Test
+        working-directory: gui
+        run: cargo test --release --target ${{ matrix.target }}
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "gui/target/${{ matrix.target }}/release/rxmltv-gui${{ matrix.ext }}" "out/rxmltv-gui-${{ matrix.name }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-${{ matrix.name }}
+          path: out/*
+
+  freebsd:
+    name: gui (freebsd-x64)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y rust pkgconf
+          run: |
+            cd gui
+            cargo build --release
+            mkdir -p ../out
+            cp target/release/rxmltv-gui ../out/rxmltv-gui-freebsd-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-freebsd-x64
+          path: out/*
+
+  web:
+    name: gui (web)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+      - name: Build
+        working-directory: gui
+        run: trunk build --release
+      - name: Pack
+        run: |
+          mkdir -p out
+          tar -czf out/rxmltv-web.tar.gz -C gui/dist .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-web
+          path: out/*
+
+  android:
+    name: gui (android)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --locked
+      - name: Build
+        working-directory: gui
+        run: cargo apk build --release --lib --target aarch64-linux-android
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp gui/target/release/apk/*.apk out/rxmltv-android-arm64.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-android
+          path: out/*
+
+  release:
+    name: add to the release
+    needs: [desktop, freebsd, web, android]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gui-*
+          path: dist
+          merge-multiple: true
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # build.yml creates the release when all its builds are done: wait for it
+          for i in $(seq 1 120); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber

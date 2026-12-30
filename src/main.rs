@@ -80,6 +80,8 @@ const USAGE: &str = r##"Usage: rxmltv [options]
   --picture-cache-days <n>
                       Delete cached programme pictures older than n days at an update (default 7)
   --no-web-ui         Share only the XMLTV file: no web UI (the web UI is a guide browser for PC and phone at /)
+  --web-dir <folder>  Serve the web app of the GUI (rxmltv-gui built for the web) from this folder at /; the built-in
+                      page stays at /classic. Default: ~/.rxmltv/web, if it has an index.html
   --web-user <name>   The user name for the login of the HTTP server (default rxmltv). The password is the setting
                       web_password, or the environment variable RXMLTV_WEB_PASSWORD
   --service           Run as a service (no terminal UI): update at the times set in the settings (update_times),
@@ -142,6 +144,8 @@ pub struct Options {
     /// The login of the HTTP server (HTTP Basic). An empty password: no login, and the web UI cannot change favorites.
     pub web_user: String,
     pub web_password: String,
+    /// A folder with the web app of the GUI (rxmltv-gui for the web), served at `/` instead of the built-in page.
+    pub web_dir: String,
     /// Channels that share one station and are written as one channel (--combine).
     pub combines: Vec<combine::Combine>,
     /// Download from the server (--no-server: only the imports are used).
@@ -216,6 +220,7 @@ impl Default for Options {
             web_ui: true,
             web_user: "rxmltv".to_string(),
             web_password: String::new(),
+            web_dir: String::new(),
             use_server: true,
             keep_days: 0,
             cache_pictures: true,
@@ -553,6 +558,7 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--no-server" => o.use_server = false,
             "--combine" => o.combines.push(combine::Combine::parse(&take_value(name, inline, args, &mut i)?)?),
             "--no-web-ui" => o.web_ui = false,
+            "--web-dir" => o.web_dir = take_value(name, inline, args, &mut i)?,
             "--web-user" => o.web_user = take_value(name, inline, args, &mut i)?,
             "--no-picture-cache" => o.cache_pictures = false,
             "--keep-days" => o.keep_days = parse_range(name, &take_value(name, inline, args, &mut i)?, 0, 60)?,

@@ -278,6 +278,13 @@ It reads the same XMLTV file and the same favorites as the terminal UI.
 - `--no-web-ui` (Settings > Web UI) shares only the file. The web UI is part of `--service` too (`service_serve`).
 - Favorites changed on the web are in the file at once; the terminal UI reads them again when it starts.
 
+#### Graphical client (desktop, web, Android)
+
+`gui/` is a graphical client made with [egui](https://www.egui.rs/): a desktop app for Linux, macOS, Windows and FreeBSD, a web app
+(WebAssembly) that the server serves at `/` when you put it in `~/.rxmltv/web` (or `--web-dir`; the built-in page stays at `/classic`), and an
+Android app (not tested). It has the tabs of the terminal UI and talks to an rxmltv server over the same API as the web page. Why egui, and how
+to build it: [docs/GUI.md](docs/GUI.md). The releases have the desktop apps, `rxmltv-web.tar.gz` and the Android package.
+
 #### Notifications
 
 A programme can notify you before it starts. Press `b` on a programme in the Guide (or add a title on the
