@@ -59,7 +59,11 @@ rustup target add aarch64-linux-android
 cd gui && cargo apk build --release --lib --target aarch64-linux-android
 ```
 
-It needs the Android SDK and NDK (`ANDROID_HOME`, `ANDROID_NDK_ROOT`). The entry point is `android_main` in `gui/src/lib.rs`. The
+It needs the Android SDK and NDK (`ANDROID_HOME`, `ANDROID_NDK_ROOT`) and a key to sign a release build with: make one with `keytool -genkeypair
+-keystore rxmltv.keystore -alias rxmltv -keyalg RSA -keysize 2048 -validity 10000` and give it to cargo-apk with the environment
+variables `CARGO_APK_RELEASE_KEYSTORE` and `CARGO_APK_RELEASE_KEYSTORE_PASSWORD`. The CI makes a new key for every build, unless the
+repository has the secrets `ANDROID_KEYSTORE_B64` (the keystore, base64) and `ANDROID_KEYSTORE_PASSWORD`; only builds signed with the
+same key install over each other. The entry point is `android_main` in `gui/src/lib.rs`. The
 app is the same as the desktop one: it asks for the address of the server. A server on plain http needs the app to be allowed to use
 cleartext traffic, or an https proxy in front of the server.
 

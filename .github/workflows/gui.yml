@@ -116,6 +116,23 @@ jobs:
           workspaces: gui
       - name: Install cargo-apk
         run: cargo install cargo-apk --locked
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # your own key (the secrets ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD), so that updates install over each
+          # other; without them a new key is made for every build
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rxmltv.keystore"
+            PASSWORD="$KEYSTORE_PASSWORD"
+          else
+            PASSWORD="rxmltv-build"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/rxmltv.keystore" -alias rxmltv -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASSWORD" -keypass "$PASSWORD" -dname "CN=rxmltv"
+          fi
+          echo "CARGO_APK_RELEASE_KEYSTORE=$RUNNER_TEMP/rxmltv.keystore" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
       - name: Build
         working-directory: gui
         run: cargo apk build --release --lib --target aarch64-linux-android
