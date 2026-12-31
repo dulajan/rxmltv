@@ -139,7 +139,8 @@ jobs:
       - name: Collect
         run: |
           mkdir -p out
-          cp gui/target/release/apk/*.apk out/rxmltv-android-arm64.apk
+          # the signed package (apk_name in gui/Cargo.toml); there are other files beside it, so not a glob
+          cp gui/target/release/apk/rxmltv.apk out/rxmltv-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with:
           name: gui-android
