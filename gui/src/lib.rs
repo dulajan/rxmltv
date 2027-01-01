@@ -3,7 +3,7 @@
 //! and Upload. The same code is the desktop app, the web app (served by the server itself, then it needs no login of its
 //! own: the browser asks for it) and the Android app.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
@@ -129,6 +129,7 @@ impl Api {
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
 struct UiInfo {
+    layout: String,
     country: bool,
     quality: bool,
     new: bool,
@@ -301,6 +302,8 @@ fn edit_of(item: &SettingItem) -> Edit {
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct Saved {
+    layout: String,
+    recent: Vec<String>,
     server: String,
     user: String,
     password: String,
@@ -314,8 +317,47 @@ enum ImgState {
     Failed,
 }
 
+/// The guide layouts, as in the terminal UI and the web page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    List,
+    Grid,
+    Timeline,
+}
+
+impl Layout {
+    fn from_name(name: &str) -> Layout {
+        match name {
+            "grid" => Layout::Grid,
+            "timeline" => Layout::Timeline,
+            _ => Layout::List,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Layout::List => "list",
+            Layout::Grid => "grid",
+            Layout::Timeline => "timeline",
+        }
+    }
+
+    fn next(self) -> Layout {
+        match self {
+            Layout::List => Layout::Grid,
+            Layout::Grid => Layout::Timeline,
+            Layout::Timeline => Layout::List,
+        }
+    }
+}
+
+fn day_key(ch: usize, date: &str) -> String {
+    format!("{ch}|{date}")
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    Server,
     Now,
     Guide,
     Favorites,
@@ -351,8 +393,11 @@ pub struct App {
 
     channel: Option<usize>,
     date: String,
-    day: Vec<Prog>,
-    day_key: Option<String>,
+    days: HashMap<String, Vec<Prog>>,
+    pending: HashSet<String>,
+    layout: Layout,
+    tl_scroll: Option<f32>,
+    tl_scrolled: Option<String>,
     programme: Option<usize>,
     details: Option<Details>,
 
@@ -394,8 +439,11 @@ impl App {
             filter_applied: None,
             channel: None,
             date: String::new(),
-            day: Vec::new(),
-            day_key: None,
+            days: HashMap::new(),
+            pending: HashSet::new(),
+            layout: Layout::List,
+            tl_scroll: None,
+            tl_scrolled: None,
             programme: None,
             details: None,
             now: Vec::new(),
@@ -413,6 +461,7 @@ impl App {
             images: HashMap::new(),
             loaded_tabs: Vec::new(),
         };
+        app.layout = Layout::from_name(&app.saved.layout);
         // the web app is served by the server itself: the same address, and the browser does the login
         if cfg!(target_arch = "wasm32") || !app.saved.server.is_empty() {
             app.connect(&cc.egui_ctx);
@@ -433,7 +482,10 @@ impl App {
         let auth = (!cfg!(target_arch = "wasm32") && !self.saved.password.is_empty())
             .then(|| format!("Basic {}", base64(format!("{}:{}", self.saved.user, self.saved.password).as_bytes())));
         self.api = Some(Api { base, auth, tx: self.tx.clone(), ctx: ctx.clone() });
+        self.tab = Tab::Now;
         self.info = None;
+        self.days.clear();
+        self.pending.clear();
         self.channels.clear();
         self.images.clear();
         self.loaded_tabs.clear();
@@ -475,6 +527,15 @@ impl App {
             "info" => {
                 if let Ok(info) = serde_json::from_value::<Info>(value.clone()) {
                     self.info_at = ctx.input(|i| i.time);
+                    if self.saved.layout.is_empty() {
+                        self.layout = Layout::from_name(&info.ui.layout);
+                    }
+                    if !self.saved.server.is_empty() && !cfg!(target_arch = "wasm32") {
+                        let server = self.saved.server.clone();
+                        self.saved.recent.retain(|r| *r != server);
+                        self.saved.recent.insert(0, server);
+                        self.saved.recent.truncate(8);
+                    }
                     if self.date.is_empty() {
                         self.date = if info.days.contains(&info.today) { info.today.clone() } else { info.days.first().cloned().unwrap_or_default() };
                     }
@@ -533,9 +594,8 @@ impl App {
                         api.get(&format!("job:{kind}"), &format!("/api/{kind}/status"));
                     }
                 } else if let Some(key) = tag.strip_prefix("day:") {
-                    if self.day_key.as_deref() == Some(key) {
-                        self.day = serde_json::from_value(field("p")).unwrap_or_default();
-                    }
+                    self.pending.remove(key);
+                    self.days.insert(key.to_string(), serde_json::from_value(field("p")).unwrap_or_default());
                 } else if tag.starts_with("prog:") {
                     self.details = serde_json::from_value(value).ok();
                 }
@@ -545,19 +605,28 @@ impl App {
 
     // ----- asking the server -----
 
-    fn request_day(&mut self) {
-        let (Some(api), Some(ch)) = (&self.api, self.channel) else { return };
-        let key = format!("{ch}|{}", self.date);
-        if self.day_key.as_deref() != Some(&key) {
-            self.day_key = Some(key.clone());
-            self.day.clear();
+    /// Asks for the programmes of a channel on the day shown, unless they are here or on the way.
+    fn want_day(&mut self, ch: usize) {
+        let key = day_key(ch, &self.date);
+        if self.days.contains_key(&key) || self.pending.contains(&key) {
+            return;
+        }
+        if let Some(api) = &self.api {
+            self.pending.insert(key.clone());
             api.get(&format!("day:{key}"), &format!("/api/day?ch={ch}&date={}", enc(&self.date)));
         }
     }
 
+    fn request_day(&mut self) {
+        if let Some(ch) = self.channel {
+            self.want_day(ch);
+        }
+    }
+
     fn reload_programme(&mut self) {
-        // after a favorite or a notification was changed: the list and the details again
-        self.day_key = None;
+        // after a favorite or a notification was changed: the lists and the details again
+        self.days.clear();
+        self.pending.clear();
         self.request_day();
         self.request_details();
     }
@@ -615,7 +684,7 @@ impl App {
             Tab::Settings => api.get("settings", "/api/settings"),
             Tab::Update => api.get("job:update", "/api/update/status"),
             Tab::Upload => api.get("job:upload", "/api/upload/status"),
-            Tab::Guide | Tab::Search => {}
+            Tab::Guide | Tab::Search | Tab::Server => {}
         }
     }
 
@@ -673,6 +742,9 @@ impl App {
             if !self.readonly() {
                 tabs.extend([(Tab::Update, "Update"), (Tab::Upload, "Upload"), (Tab::Settings, "Settings")]);
             }
+            if !cfg!(target_arch = "wasm32") {
+                tabs.push((Tab::Server, "Server"));
+            }
             for (tab, name) in tabs {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
@@ -682,12 +754,13 @@ impl App {
         });
     }
 
+    /// The address of the server, the login, and the servers used before.
     fn connection_ui(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Connect to an rxmltv server");
+        ui.heading("Server");
         ui.label("Run `rxmltv --serve` (or `--service`) on the computer that has the guide, and give its address.");
         ui.horizontal(|ui| {
-            ui.label("Server");
-            ui.add(egui::TextEdit::singleline(&mut self.saved.server).hint_text("http://192.168.1.10:8080").desired_width(260.0));
+            ui.label("Address");
+            ui.add(egui::TextEdit::singleline(&mut self.saved.server).hint_text("http://192.168.1.10:8080").desired_width(280.0));
         });
         ui.horizontal(|ui| {
             ui.label("User");
@@ -695,7 +768,17 @@ impl App {
             ui.label("Password");
             ui.add(egui::TextEdit::singleline(&mut self.saved.password).password(true).desired_width(140.0));
         });
-        if ui.button("Connect").clicked() {
+        let mut connect = false;
+        if !self.saved.recent.is_empty() {
+            ui.label(RichText::new("Recent servers").weak());
+            for server in self.saved.recent.clone() {
+                if ui.button(&server).clicked() {
+                    self.saved.server = server;
+                    connect = true;
+                }
+            }
+        }
+        if ui.button("Connect").clicked() || connect {
             let ctx = ui.ctx().clone();
             self.connect(&ctx);
         }
@@ -751,7 +834,21 @@ impl App {
             return;
         };
         let name = self.channels.iter().find(|c| c.0 == ch).map(|c| c.2.clone()).unwrap_or_default();
-        ui.heading(name);
+        ui.horizontal(|ui| {
+            ui.heading(name);
+            // the button shows the layout it switches to
+            if ui.button(match self.layout.next() {
+                Layout::List => "List",
+                Layout::Grid => "Grid",
+                Layout::Timeline => "Timeline",
+            })
+            .clicked()
+            {
+                self.layout = self.layout.next();
+                self.saved.layout = self.layout.name().to_string();
+                self.tl_scrolled = None;
+            }
+        });
         let days = self.info.as_ref().map(|i| i.days.clone()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
             for day in &days {
@@ -763,22 +860,187 @@ impl App {
         });
         ui.separator();
         let info = self.info.as_ref().map(|i| i.ui.clone()).unwrap_or_default();
+        match self.layout {
+            Layout::List => self.list_ui(ui, ch, now, &info),
+            Layout::Grid => self.grid_ui(ui, ch, now, &info),
+            Layout::Timeline => self.timeline_ui(ui, ch, now),
+        }
+    }
+
+    /// Opens a programme that was clicked in a list, a column or the timeline.
+    fn open_programme(&mut self, ch: usize, p: usize) {
+        self.channel = Some(ch);
+        self.programme = Some(p);
+        self.details = None;
+        self.pane = Pane::Details;
+        self.request_details();
+    }
+
+    fn list_ui(&mut self, ui: &mut egui::Ui, ch: usize, now: i64, info: &UiInfo) {
+        self.want_day(ch);
         let mut picked: Option<usize> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("programmes").show(ui, |ui| {
-            for p in &self.day {
-                if programme_row(ui, p, now, &info, self.programme == Some(p.i)) {
-                    picked = Some(p.i);
+            match self.days.get(&day_key(ch, &self.date)) {
+                Some(list) if !list.is_empty() => {
+                    for p in list {
+                        if programme_row(ui, p, now, info, self.programme == Some(p.i)) {
+                            picked = Some(p.i);
+                        }
+                    }
                 }
-            }
-            if self.day.is_empty() {
-                ui.label(RichText::new("Nothing is on.").weak());
+                Some(_) => {
+                    ui.label(RichText::new("Nothing is on.").weak());
+                }
+                None => {
+                    ui.label("Loading…");
+                }
             }
         });
         if let Some(p) = picked {
-            self.programme = Some(p);
-            self.details = None;
-            self.pane = Pane::Details;
-            self.request_details();
+            self.open_programme(ch, p);
+        }
+    }
+
+    /// A column for each channel, this one and the ones after it.
+    fn grid_ui(&mut self, ui: &mut egui::Ui, ch: usize, now: i64, info: &UiInfo) {
+        let columns = ((ui.available_width() / 240.0) as usize).clamp(1, 5);
+        let at = self.channels.iter().position(|c| c.0 == ch).unwrap_or(0);
+        let shown: Vec<(usize, String)> = self.channels.iter().skip(at).take(columns).map(|c| (c.0, c.2.clone())).collect();
+        for (c, _) in &shown {
+            self.want_day(*c);
+        }
+        let mut picked: Option<(usize, usize)> = None;
+        ui.columns(shown.len().max(1), |cols| {
+            for (k, (c, name)) in shown.iter().enumerate() {
+                let col = &mut cols[k];
+                col.label(RichText::new(name).strong());
+                egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("gridcolumn", k)).show(col, |ui| {
+                    match self.days.get(&day_key(*c, &self.date)) {
+                        Some(list) => {
+                            for p in list {
+                                if programme_row(ui, p, now, info, self.channel == Some(*c) && self.programme == Some(p.i)) {
+                                    picked = Some((*c, p.i));
+                                }
+                            }
+                        }
+                        None => {
+                            ui.label("Loading…");
+                        }
+                    }
+                });
+            }
+        });
+        if let Some((c, p)) = picked {
+            self.open_programme(c, p);
+        }
+    }
+
+    /// A row for each channel, this one and the ones after it, the time across: the programmes are blocks as wide as they are long.
+    fn timeline_ui(&mut self, ui: &mut egui::Ui, ch: usize, now: i64) {
+        const PPM: f32 = 3.0; // points a minute
+        const ROW: f32 = 36.0;
+        const NAME: f32 = 130.0;
+        let at = self.channels.iter().position(|c| c.0 == ch).unwrap_or(0);
+        let shown: Vec<(usize, String)> = self.channels.iter().skip(at).take(16).map(|c| (c.0, c.2.clone())).collect();
+        for (c, _) in &shown {
+            self.want_day(*c);
+        }
+        let (mut from, mut to, mut reference) = (i64::MAX, 0i64, None::<Prog>);
+        for (c, _) in &shown {
+            if let Some(list) = self.days.get(&day_key(*c, &self.date)) {
+                for p in list {
+                    from = from.min(p.s);
+                    to = to.max(p.z);
+                    reference.get_or_insert_with(|| p.clone());
+                }
+            }
+        }
+        let Some(reference) = reference else {
+            ui.label("Loading…");
+            return;
+        };
+        let from = from.div_euclid(3600) * 3600;
+        let to = (to + 3599).div_euclid(3600) * 3600;
+        // the local time of the programmes, from the first of them: the hour the server printed against the time it gave
+        let shift = {
+            let printed = reference.h.get(..2).and_then(|h| h.parse::<i64>().ok()).unwrap_or(0) * 60
+                + reference.h.get(3..5).and_then(|m| m.parse::<i64>().ok()).unwrap_or(0);
+            let shift = (printed - (reference.s / 60).rem_euclid(1440)).rem_euclid(1440);
+            if shift > 720 { shift - 1440 } else { shift }
+        };
+        let clock = |ts: i64| {
+            let minutes = (ts / 60 + shift).rem_euclid(1440);
+            format!("{:02}:{:02}", minutes / 60, minutes % 60)
+        };
+        let width = ((to - from) as f32 / 60.0) * PPM;
+
+        // the first time this is shown for a day: scroll to what is on now
+        let key = day_key(ch, &self.date);
+        if self.tl_scrolled.as_deref() != Some(&key) {
+            self.tl_scrolled = Some(key);
+            self.tl_scroll = Some(if now >= from && now <= to { (((now - from) as f32 / 60.0) * PPM - 60.0).max(0.0) } else { 0.0 });
+        }
+        let mut area = egui::ScrollArea::both().auto_shrink([false, false]).id_salt("timeline");
+        if let Some(x) = self.tl_scroll.take() {
+            area = area.horizontal_scroll_offset(x);
+        }
+
+        let mut picked: Option<(usize, usize)> = None;
+        let weak = ui.visuals().weak_text_color();
+        let text_color = ui.visuals().text_color();
+        let panel = ui.visuals().panel_fill;
+        let line = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        let block_fill = ui.visuals().faint_bg_color;
+        let selected_fill = ui.visuals().selection.bg_fill;
+        area.show(ui, |ui| {
+            // the hours
+            let (ruler, _) = ui.allocate_exact_size(egui::vec2(NAME + width, 20.0), egui::Sense::hover());
+            let painter = ui.painter_at(ruler);
+            let mut ts = from;
+            while ts < to {
+                let x = ruler.left() + NAME + ((ts - from) as f32 / 60.0) * PPM;
+                painter.line_segment([egui::pos2(x, ruler.top()), egui::pos2(x, ruler.bottom())], egui::Stroke::new(1.0, line));
+                painter.text(egui::pos2(x + 3.0, ruler.top() + 3.0), egui::Align2::LEFT_TOP, clock(ts), egui::FontId::monospace(11.0), weak);
+                ts += 3600;
+            }
+
+            for (c, name) in &shown {
+                let (row, _) = ui.allocate_exact_size(egui::vec2(NAME + width, ROW), egui::Sense::hover());
+                if let Some(list) = self.days.get(&day_key(*c, &self.date)) {
+                    for p in list {
+                        let x = row.left() + NAME + ((p.s - from) as f32 / 60.0) * PPM;
+                        let w = ((p.z - p.s) as f32 / 60.0 * PPM - 2.0).max(2.0);
+                        let rect = egui::Rect::from_min_size(egui::pos2(x, row.top() + 2.0), egui::vec2(w, ROW - 4.0));
+                        let response = ui.interact(rect, egui::Id::new(("timeline", *c, p.i)), egui::Sense::click());
+                        let live = p.s <= now && now < p.z;
+                        let selected = self.channel == Some(*c) && self.programme == Some(p.i);
+                        let border = if live { Color32::from_rgb(70, 190, 100) } else if p.pt == 1 { Color32::from_rgb(217, 164, 0) } else { line };
+                        let painter = ui.painter_at(rect);
+                        painter.rect_filled(rect, 4.0, border);
+                        painter.rect_filled(rect.shrink(1.0), 4.0, if selected { selected_fill } else if response.hovered() { panel } else { block_fill });
+                        let color = if p.z <= now { weak } else { text_color };
+                        painter.text(egui::pos2(rect.left() + 5.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{} {}", p.h, p.t), egui::FontId::proportional(13.0), color);
+                        if response.clicked() {
+                            picked = Some((*c, p.i));
+                        }
+                        response.on_hover_text(format!("{}–{}  {}", p.h, p.e, p.t));
+                    }
+                }
+                // the name stays at the left edge of what is shown, over the blocks
+                let left = ui.clip_rect().left().max(row.left());
+                let name_rect = egui::Rect::from_min_size(egui::pos2(left, row.top()), egui::vec2(NAME, ROW));
+                let painter = ui.painter_at(name_rect);
+                painter.rect_filled(name_rect, 0.0, panel);
+                painter.text(egui::pos2(name_rect.left() + 6.0, name_rect.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.0), text_color);
+                // now
+                if now >= from && now <= to {
+                    let x = row.left() + NAME + ((now - from) as f32 / 60.0) * PPM;
+                    ui.painter_at(row).line_segment([egui::pos2(x, row.top()), egui::pos2(x, row.bottom())], egui::Stroke::new(2.0, Color32::from_rgb(217, 45, 32)));
+                }
+            }
+        });
+        if let Some((c, p)) = picked {
+            self.open_programme(c, p);
         }
     }
 
@@ -1154,6 +1416,7 @@ impl eframe::App for App {
                     }
                 }
             }
+            Tab::Server => self.connection_ui(ui),
             Tab::Now => self.now_ui(ui, now),
             Tab::Favorites => self.favorites_ui(ui),
             Tab::Notifications => self.notifications_ui(ui),

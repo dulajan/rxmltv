@@ -86,6 +86,7 @@ enum Item {
     WebDir,
     WebUser,
     WebPassword,
+    PublicFile,
     UpdateTimes,
     ServiceServe,
     Save,
@@ -94,7 +95,7 @@ enum Item {
     PurgeCache,
 }
 
-const ITEMS: [Item; 71] = [
+const ITEMS: [Item; 72] = [
     Item::Language,
     Item::UseServer,
     Item::Days,
@@ -160,6 +161,7 @@ const ITEMS: [Item; 71] = [
     Item::WebDir,
     Item::WebUser,
     Item::WebPassword,
+    Item::PublicFile,
     Item::UpdateTimes,
     Item::ServiceServe,
     Item::Save,
@@ -236,6 +238,7 @@ impl Item {
             Item::WebDir => t!("Web UI files folder"),
             Item::WebUser => t!("Web UI: user name"),
             Item::WebPassword => t!("Web UI: password"),
+            Item::PublicFile => t!("XMLTV file without login"),
             Item::UpdateTimes => t!("Update times (service)"),
             Item::ServiceServe => t!("Service: share over HTTP"),
             Item::Save => t!("Save settings"),
@@ -275,7 +278,7 @@ impl Item {
             Item::Graphics => t!("How pictures are drawn in the terminal: auto (kitty, Ghostty, iTerm2 and WezTerm are recognised), kitty, iterm2, or off. Not inside tmux or screen. Enter or Left/Right change it."),
             Item::ShowLogos => t!("Show channel logos before the channel names in the Guide (needs a terminal that can show pictures)."),
             Item::ShowPictures => t!("Show the picture of the programme, where the guide has one, in the upper right corner of the details (needs a terminal that can show pictures)."),
-            Item::GuideLayout => t!("list: channel list and one programme list. grid: one column per channel, like a newspaper listing, with the details below. Enter or Left/Right switch; v switches in the Guide."),
+            Item::GuideLayout => t!("list: channel list and one programme list. grid: one column per channel, like a newspaper listing, with the details below. timeline: one row per channel, time across, like a TV guide on the screen. Enter or Left/Right switch; v switches in the Guide."),
             Item::ShowQuality => t!("Show the quality tag (HDTV) after the show name in the Guide's programme list."),
             Item::ShowNew => t!("Show the NEW tag after the show name in the Guide's programme list."),
             Item::ShowRerun => t!("Show the RERUN tag after the show name in the Guide's programme list."),
@@ -310,6 +313,7 @@ impl Item {
             Item::WebUi => t!("Serve the web UI, a guide browser for PC and phone, at the address of the HTTP server (next to the XMLTV file)."),
             Item::WebDir => t!("A folder with the web app of the GUI (rxmltv-gui built for the web). The server serves it at the address of the HTTP server instead of the built-in page, which stays at /classic. Empty: ~/.rxmltv/web, if it has an index.html."),
             Item::WebUser => t!("The user name for the login of the HTTP server (HTTP Basic login). It protects the web UI and the XMLTV file."),
+            Item::PublicFile => t!("With a web password set, the XMLTV file itself is still served without a login (for players and apps that cannot log in). The web UI and everything else ask for the login."),
             Item::WebPassword => t!("The password for the login. Empty: no login, and the web UI cannot change favorites. Saved as plain text in the settings file (readable only by you on Linux/macOS); sent unencrypted over http. Empty: $RXMLTV_WEB_PASSWORD, if set."),
             Item::ServeBind => t!("The address the HTTP server listens on: 0.0.0.0 (all IPv4 networks), :: (all, including IPv6) or 127.0.0.1 (only this computer). The file is public to everyone who can reach it."),
             Item::UpdateTimes => t!("Service mode: the times of day (HH:MM, separated by commas) when the guide is updated, e.g. 04:30, 16:00. Empty: no scheduled update. A missed update is made up when the service starts."),
@@ -369,6 +373,7 @@ impl Item {
                 | Item::UploadInsecure
                 | Item::TuiServe
                 | Item::WebUi
+                | Item::PublicFile
                 | Item::NotifyPopup
                 | Item::NotifySound
                 | Item::NotifyApprise
@@ -440,6 +445,7 @@ fn flag_ref(item: Item, o: &mut Options) -> Option<&mut bool> {
         Item::UploadInsecure => Some(&mut o.upload.insecure),
         Item::TuiServe => Some(&mut o.tui_serve),
         Item::WebUi => Some(&mut o.web_ui),
+        Item::PublicFile => Some(&mut o.public_file),
         Item::NotifyPopup => Some(&mut o.notify_popup),
         Item::NotifySound => Some(&mut o.notify_sound),
         Item::NotifyApprise => Some(&mut o.notify_apprise),
@@ -473,6 +479,7 @@ fn flag_get(item: Item, o: &Options) -> bool {
         Item::UploadInsecure => o.upload.insecure,
         Item::TuiServe => o.tui_serve,
         Item::WebUi => o.web_ui,
+        Item::PublicFile => o.public_file,
         Item::NotifyPopup => o.notify_popup,
         Item::NotifySound => o.notify_sound,
         Item::NotifyApprise => o.notify_apprise,
@@ -558,7 +565,12 @@ fn value_text(item: Item, o: &Options) -> String {
                 other => other.to_string(),
             }
         }
-        Item::GuideLayout => (if o.ui.grid_layout { t!("grid (channels as columns)") } else { t!("list") }).to_string(),
+        Item::GuideLayout => match o.ui.layout() {
+            "grid" => t!("grid (channels as columns)"),
+            "timeline" => t!("timeline (channels as rows, time across)"),
+            _ => t!("list"),
+        }
+        .to_string(),
         Item::UploadProtocol => o.upload.protocol.label().to_string(),
         Item::UploadPort => match o.upload.port {
             Some(port) => port.to_string(),
@@ -615,6 +627,7 @@ fn value_text(item: Item, o: &Options) -> String {
         | Item::UploadInsecure
         | Item::TuiServe
         | Item::WebUi
+        | Item::PublicFile
         | Item::NotifyPopup
         | Item::NotifySound
         | Item::NotifyApprise
@@ -922,7 +935,7 @@ impl SettingsTab {
                 o.concurrency = (o.concurrency as i64 + delta).clamp(1, crate::MAX_CONCURRENCY as i64) as usize
             }
             Item::UploadProtocol => o.upload.protocol = o.upload.protocol.step(delta as i32),
-            Item::GuideLayout => o.ui.grid_layout = !o.ui.grid_layout,
+            Item::GuideLayout => o.ui.cycle_layout(),
             Item::Graphics => {
                 const MODES: [&str; 4] = ["auto", "kitty", "iterm2", "off"];
                 let at = MODES.iter().position(|m| *m == o.ui.graphics).unwrap_or(0) as i64;

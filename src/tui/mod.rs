@@ -290,7 +290,7 @@ impl App {
         };
         let images = images::ImageLayer::new();
         let mut guide = GuideTab::new(PathBuf::from(&opts.output), config_path.with_extension("order"));
-        guide.set_grid(opts.ui.grid_layout);
+        guide.set_layout(opts.ui.grid_layout, opts.ui.timeline_layout);
         let favorites = Favorites::load(config_path.with_extension("favorites"));
         let (apprise_tx, apprise_rx) = mpsc::channel();
         let share = ShareTab::new(&config_path);
@@ -599,10 +599,14 @@ impl App {
                 self.upload.start(&self.opts, &self.handle);
             }
             Action::ToggleLayout => {
-                self.opts.ui.grid_layout = !self.opts.ui.grid_layout;
-                self.guide.set_grid(self.opts.ui.grid_layout);
+                self.opts.ui.cycle_layout();
+                self.guide.set_layout(self.opts.ui.grid_layout, self.opts.ui.timeline_layout);
                 self.settings.mark_dirty();
-                let name = if self.opts.ui.grid_layout { t!("grid") } else { t!("list") };
+                let name = match self.opts.ui.layout() {
+                    "grid" => t!("grid"),
+                    "timeline" => t!("timeline"),
+                    _ => t!("list"),
+                };
                 self.set_status(t!("Guide layout: {name} (s on the Settings tab saves it).", name = name));
             }
             Action::Notification(target) => {
@@ -701,7 +705,7 @@ impl App {
 
     fn goto(&mut self, tab: Tab) {
         if tab == Tab::Guide {
-            self.guide.set_grid(self.opts.ui.grid_layout); // it may have been changed on the Settings tab
+            self.guide.set_layout(self.opts.ui.grid_layout, self.opts.ui.timeline_layout); // it may have been changed on the Settings tab
             // The output file may have been changed on the Settings tab.
             let path = PathBuf::from(&self.opts.output);
             if self.guide.path() != path.as_path() {

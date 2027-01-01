@@ -92,6 +92,8 @@ pub struct UiOptions {
     pub highlight_primetime: bool,
     /// Show the guide as columns, one per channel, instead of a channel list and one programme list.
     pub grid_layout: bool,
+    /// Channels as rows, time across (when set `grid_layout` is not).
+    pub timeline_layout: bool,
     /// The first rule that matches wins.
     pub genre_colors: Vec<GenreColor>,
 }
@@ -112,6 +114,7 @@ impl Default for UiOptions {
             primetime: 20 * 60,
             highlight_primetime: true,
             grid_layout: false,
+            timeline_layout: false,
             genre_colors: vec![
                 rule("serial", "blue"),
                 rule("series", "blue"),
@@ -135,6 +138,32 @@ impl Default for UiOptions {
 }
 
 impl UiOptions {
+    /// The guide layout: "list", "grid" or "timeline".
+    pub fn layout(&self) -> &'static str {
+        if self.timeline_layout {
+            "timeline"
+        } else if self.grid_layout {
+            "grid"
+        } else {
+            "list"
+        }
+    }
+
+    /// list, then grid, then timeline, then list again.
+    pub fn cycle_layout(&mut self) {
+        let next = match self.layout() {
+            "list" => "grid",
+            "grid" => "timeline",
+            _ => "list",
+        };
+        self.set_layout(next);
+    }
+
+    pub fn set_layout(&mut self, name: &str) {
+        self.grid_layout = name == "grid";
+        self.timeline_layout = name == "timeline";
+    }
+
     /// The dot colours for a programme whose categories, normalized and joined, are `genres`: one for each rule
     /// that matches, in the order of the rules (the same colour is not repeated).
     pub fn genre_colors_for(&self, genres: &str) -> Vec<&str> {
@@ -303,11 +332,10 @@ pub fn parse(text: &str) -> Result<Options, String> {
                 o.ui.favorite_color = value.to_string();
             }
             "guide_layout" => {
-                o.ui.grid_layout = match value.to_ascii_lowercase().as_str() {
-                    "grid" => true,
-                    "list" => false,
-                    _ => return Err(at(number, "guide_layout must be list or grid.".to_string())),
-                };
+                match value.to_ascii_lowercase().as_str() {
+                    name @ ("list" | "grid" | "timeline") => o.ui.set_layout(name),
+                    _ => return Err(at(number, "guide_layout must be list, grid or timeline.".to_string())),
+                }
             }
             "genre_colors" => {
                 // "none" means no rules at all
@@ -334,6 +362,7 @@ pub fn parse(text: &str) -> Result<Options, String> {
             "web_user" => o.web_user = text_value("web_user")?,
             "web_password" => o.web_password = value.to_string(),
             "web_dir" => o.web_dir = value.to_string(),
+            "public_file" => o.public_file = flag("public_file")?,
             "use_server" => o.use_server = flag("use_server")?,
             "cache_pictures" => o.cache_pictures = flag("cache_pictures")?,
             "keep_days" => o.keep_days = crate::parse_range("keep_days", value, 0, 60).map_err(|m| at(number, m))?,
@@ -413,6 +442,7 @@ pub fn to_text(o: &Options) -> String {
     let _ = writeln!(s, "web_user = {}", o.web_user);
     let _ = writeln!(s, "web_password = {}", o.web_password);
     let _ = writeln!(s, "web_dir = {}", o.web_dir);
+    let _ = writeln!(s, "public_file = {}", o.public_file);
     let _ = writeln!(s, "\n# Running as a service (rxmltv --service): update at these times of day, also share over HTTP");
     let times: Vec<String> = o.update_times.iter().map(|m| format_clock(*m)).collect();
     let _ = writeln!(s, "update_times = {}", times.join(", "));
@@ -442,7 +472,7 @@ pub fn to_text(o: &Options) -> String {
     let _ = writeln!(s, "highlight_primetime = {}", o.ui.highlight_primetime);
     let _ = writeln!(s, "show_rerun = {}", o.ui.show_rerun);
     let _ = writeln!(s, "favorite_color = {}", o.ui.favorite_color);
-    let _ = writeln!(s, "guide_layout = {}", if o.ui.grid_layout { "grid" } else { "list" });
+    let _ = writeln!(s, "guide_layout = {}", o.ui.layout());
     if o.ui.genre_colors.is_empty() {
         let _ = writeln!(s, "genre_colors = none");
     }
@@ -620,6 +650,9 @@ pub fn command_line(o: &Options) -> String {
     }
     if !o.web_ui {
         parts.push("--no-web-ui".to_string());
+    }
+    if o.public_file {
+        parts.push("--public-file".to_string());
     }
     if o.web_dir != d.web_dir {
         parts.push(format!("--web-dir {}", quote(&o.web_dir)));
@@ -827,6 +860,7 @@ mod tests {
     fn the_web_ui_and_its_login_are_saved() {
         let mut o = Options::default();
         assert_eq!((o.web_ui, o.web_user.as_str(), o.web_password.as_str()), (true, "rxmltv", ""));
+        assert!(!o.public_file && parse("public_file = true").unwrap().public_file);
         o.web_ui = false;
         o.web_user = "jan".to_string();
         o.web_password = "p ass:w0rd".to_string(); // spaces and colons are fine
@@ -1075,6 +1109,17 @@ mod tests {
         assert!(!parse(&to_text(&o)).unwrap().ui.grid_layout);
         o.ui.grid_layout = true;
         assert!(parse(&to_text(&o)).unwrap().ui.grid_layout);
+        // the three layouts go round, and are saved
+        let mut ui = UiOptions::default();
+        assert_eq!(ui.layout(), "list");
+        ui.cycle_layout();
+        assert_eq!(ui.layout(), "grid");
+        ui.cycle_layout();
+        assert_eq!((ui.layout(), ui.grid_layout, ui.timeline_layout), ("timeline", false, true));
+        ui.cycle_layout();
+        assert_eq!(ui.layout(), "list");
+        assert!(parse("guide_layout = Timeline").unwrap().ui.timeline_layout);
+        assert!(parse("guide_layout = tiles").is_err());
         assert!(parse("guide_layout = tiles").is_err());
     }
 

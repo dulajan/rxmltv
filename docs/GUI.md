@@ -70,5 +70,8 @@ cleartext traffic, or an https proxy in front of the server.
 ## Not in it (yet)
 
 Pictures need the server to be reachable with the same login; alerts for programmes about to start (the web page and the terminal UI
-show them; the GUI lists the notifications only); the grid layout, channel order and the import editor of the web page and the
-terminal UI (the settings lists are edited as text).
+show them; the GUI lists the notifications only); channel order and the import editor of the web page and the terminal UI (the
+settings lists are edited as text).
+
+The Guide has the three layouts (list, grid, timeline: the button above the programmes switches). The **Server** tab (desktop and Android)
+sets the address and the login, and keeps the last servers used.

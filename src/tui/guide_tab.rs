@@ -87,6 +87,11 @@ pub struct GuideTab {
     mode: Mode,
     /// Channels as columns (the newspaper layout) instead of a channel list and a programme list.
     grid: bool,
+    /// The timeline layout (channels as rows, time across): it works like the grid, with the arrow keys turned.
+    timeline: bool,
+    /// Where the timeline starts (a timestamp, 0: not chosen yet) and the first channel row shown.
+    tl_start: i64,
+    tl_first: usize,
     /// Prime time and whether to highlight it (taken from the settings when drawing).
     primetime: u32,
     highlight_primetime: bool,
@@ -268,6 +273,9 @@ impl GuideTab {
             max_scroll: 0,
             mode: Mode::Normal,
             grid: false,
+            timeline: false,
+            tl_start: 0,
+            tl_first: 0,
             primetime: 20 * 60,
             highlight_primetime: true,
             grid_top: 0,
@@ -285,6 +293,15 @@ impl GuideTab {
 
     pub fn set_path(&mut self, path: PathBuf) {
         self.path = path;
+    }
+
+    /// The layout: list, grid or timeline (which is a grid whose columns are turned into rows).
+    pub fn set_layout(&mut self, grid: bool, timeline: bool) {
+        if self.timeline != timeline {
+            self.timeline = timeline;
+            self.tl_start = 0;
+        }
+        self.set_grid(grid || timeline);
     }
 
     /// Switches between the list layout and the grid (columns) layout.
@@ -308,6 +325,9 @@ impl GuideTab {
 
     pub fn hints(&self) -> &'static str {
         match &self.mode {
+            Mode::Normal if self.timeline => {
+                t!("↑↓ channel · ←→ programme · [ ] day · n now · p primetime · v list · * favorite · K/J move channel · / search · ? help")
+            }
             Mode::Normal if self.grid => {
                 t!("←→ channel · ↑↓ programme · [ ] day · n now · p primetime · v list · * favorite · K/J move channel · / search · ? help")
             }
@@ -503,6 +523,11 @@ impl GuideTab {
                     return Action::Notification(target);
                 }
             }
+            // the timeline has the channels in rows: up and down change the channel, left and right the programme
+            KeyCode::Up | KeyCode::Char('k') if self.timeline && self.focus != Focus::Details => self.move_column(-1),
+            KeyCode::Down | KeyCode::Char('j') if self.timeline && self.focus != Focus::Details => self.move_column(1),
+            KeyCode::Left | KeyCode::Char('h') if self.timeline && self.focus != Focus::Details => self.move_selection(-1),
+            KeyCode::Right | KeyCode::Char('l') if self.timeline && self.focus != Focus::Details => self.move_selection(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_selection(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
             KeyCode::PageUp => self.move_selection(-10),
@@ -880,7 +905,11 @@ impl GuideTab {
             let [head, grid, details] =
                 Layout::vertical([Constraint::Length(3), Constraint::Percentage(62), Constraint::Min(6)]).areas(area);
             self.draw_header(f, head);
-            self.draw_grid(f, grid, favs, marks, ui);
+            if self.timeline {
+                self.draw_timeline(f, grid, favs, marks, ui);
+            } else {
+                self.draw_grid(f, grid, favs, marks, ui);
+            }
             self.draw_details(f, details, ui, images);
 
             if let (Mode::Filter(input), true) = (&self.mode, grid.height >= 3) {
@@ -1117,6 +1146,140 @@ impl GuideTab {
     }
 
     /// The newspaper layout: one column per channel, the day's programmes listed down each column.
+    /// The timeline: a row for each channel, the time across. The programmes are blocks as wide as they are long; the
+    /// window (3 hours, 2 on a narrow screen) moves so that the selected programme is in it.
+    fn draw_timeline(&mut self, f: &mut Frame, area: Rect, favs: &Favorites, marks: &HashSet<(usize, i64)>, ui: &UiOptions) {
+        let total = self.visible.len();
+        if total == 0 {
+            f.render_widget(Paragraph::new(t!("No channel matches the filter.")).block(Block::bordered()), area);
+            return;
+        }
+        let Some(day) = self.day else {
+            f.render_widget(Paragraph::new(t!("The guide has no programmes.")).block(Block::bordered()), area);
+            return;
+        };
+        let inner = Block::bordered().inner(area);
+        let name_width = (inner.width / 5).clamp(8, 20) as usize;
+        let cells = (inner.width as usize).saturating_sub(name_width + 1).max(10);
+        let window: i64 = if inner.width < 80 { 120 } else { 180 } * 60;
+        let seconds_per_cell = (window / cells as i64).max(1);
+        let rows = (inner.height as usize).saturating_sub(1).max(1);
+
+        // the window follows the selected programme
+        let selected_position = {
+            let list = self.day_list();
+            self.programmes.selected().and_then(|i| list.get(i).copied())
+        };
+        if let (Some(g), Some(position), Some(ci)) = (&self.guide, selected_position, self.selected_channel_index()) {
+            let channel = &g.channels[ci];
+            let start = channel.programmes[position].start.timestamp();
+            let end = channel.end(position).map_or(start + 1800, |e| e.timestamp());
+            if self.tl_start == 0 || start < self.tl_start || end > self.tl_start + window && start >= self.tl_start + window / 2 {
+                self.tl_start = (start - 1800).div_euclid(1800) * 1800;
+            }
+        }
+        let tl_start = self.tl_start;
+
+        // the rows: keep the selected channel on screen
+        let selected_row = self.channels.selected().unwrap_or(0).min(total - 1);
+        if selected_row < self.tl_first {
+            self.tl_first = selected_row;
+        } else if selected_row >= self.tl_first + rows {
+            self.tl_first = selected_row + 1 - rows;
+        }
+        self.tl_first = self.tl_first.min(total.saturating_sub(rows));
+
+        let Some(g) = &self.guide else { return };
+        let now = Utc::now().timestamp();
+        let prime_ts = if ui.highlight_primetime { primetime_ts(day, ui.primetime) } else { None };
+        let mut lines: Vec<Line<'static>> = Vec::new();
+
+        // the ruler: a time every half hour
+        let mut ruler = vec![' '; cells];
+        let mut mark = tl_start.div_euclid(1800) * 1800;
+        while mark < tl_start + window {
+            if mark >= tl_start {
+                let at = ((mark - tl_start) / seconds_per_cell) as usize;
+                let label = Utc.timestamp_opt(mark, 0).single().map(|d| d.with_timezone(&chrono_tz::Europe::Prague).format("%H:%M").to_string()).unwrap_or_default();
+                if at + label.len() <= cells {
+                    for (n, c) in label.chars().enumerate() {
+                        ruler[at + n] = c;
+                    }
+                }
+            }
+            mark += 1800;
+        }
+        lines.push(Line::styled(format!("{}│{}", " ".repeat(name_width), ruler.into_iter().collect::<String>()), Style::new().fg(Color::DarkGray)));
+
+        for (row, &ci) in self.visible.iter().enumerate().skip(self.tl_first).take(rows) {
+            let channel = &g.channels[ci];
+            let is_selected_row = row == selected_row;
+            let name = fit(&channel.name, name_width.saturating_sub(1));
+            let name_style = if is_selected_row && self.focus != Focus::Details {
+                Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new()
+            };
+            let mut spans = vec![Span::styled(format!("{name:<name_width$}"), name_style), Span::styled("│", Style::new().fg(Color::DarkGray))];
+
+            let mut used = 0usize; // cells filled so far
+            let first = channel.programmes.partition_point(|p| p.start.timestamp() < tl_start - 86_400);
+            for position in first..channel.programmes.len() {
+                let p = &channel.programmes[position];
+                let start = p.start.timestamp();
+                if start >= tl_start + window {
+                    break;
+                }
+                let end = channel.end(position).map_or(start + 1800, |e| e.timestamp());
+                if end <= tl_start {
+                    continue;
+                }
+                let from = (((start.max(tl_start) - tl_start) / seconds_per_cell) as usize).max(used).min(cells);
+                let to = (((end.min(tl_start + window) - tl_start + seconds_per_cell - 1) / seconds_per_cell) as usize).clamp(from, cells);
+                if from > used {
+                    spans.push(Span::raw(" ".repeat(from - used)));
+                }
+                if to > from {
+                    let is_now = start <= now && now < end;
+                    let is_prime = prime_ts.is_some_and(|ts| start <= ts && ts < end);
+                    let mut style = if is_now {
+                        Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
+                    } else if is_prime {
+                        Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                    } else if end <= now {
+                        Style::new().fg(Color::DarkGray)
+                    } else {
+                        Style::new()
+                    };
+                    if is_selected_row && Some(position) == selected_position {
+                        style = style.add_modifier(Modifier::REVERSED);
+                    }
+                    let notified = marks.contains(&(ci, start));
+                    let favorite = favs.contains_key(&title_key(&p.title));
+                    let (mark_char, mark_style) = if notified {
+                        ('●', style.fg(parse_color(&ui.notify_color)))
+                    } else if favorite {
+                        ('●', style.fg(parse_color(&ui.favorite_color)))
+                    } else {
+                        ('▏', style)
+                    };
+                    let width = to - from;
+                    let text: String = p.title.chars().take(width.saturating_sub(1)).collect();
+                    spans.push(Span::styled(mark_char.to_string(), mark_style));
+                    spans.push(Span::styled(format!("{text:<pad$}", pad = width - 1), style));
+                    used = to;
+                }
+            }
+            lines.push(Line::from(spans));
+        }
+
+        let day_text = day.format("%a %d.%m.").to_string();
+        f.render_widget(
+            Paragraph::new(lines).block(Block::bordered().title(format!(" {} · {} ", t!("Timeline"), day_text)).title_alignment(Alignment::Center)),
+            area,
+        );
+    }
+
     fn draw_grid(&mut self, f: &mut Frame, area: Rect, favs: &Favorites, marks: &HashSet<(usize, i64)>, ui: &UiOptions) {
         let total = self.visible.len();
         if total == 0 {

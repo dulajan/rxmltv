@@ -153,6 +153,7 @@ pub struct Web {
     data_dir: PathBuf,
     /// A folder with the web app of the GUI (rxmltv-gui built for the web): served at `/` instead of the built-in page.
     web_dir: Option<PathBuf>,
+    public_file: bool,
     /// The settings file: the settings, the update and the upload work on it.
     config_path: PathBuf,
     serve_bind: String,
@@ -195,6 +196,7 @@ impl Web {
             order_path: config_path.with_extension("order"),
             data_dir,
             web_dir,
+            public_file: o.public_file,
             config_path: config_path.to_path_buf(),
             serve_bind: o.serve_bind.clone(),
             serve_port: o.serve_port,
@@ -206,6 +208,11 @@ impl Web {
             lang: crate::i18n::get().code(),
             loaded: Mutex::new(None),
         })
+    }
+
+    /// Is the XMLTV file served without the login?
+    pub fn public_file(&self) -> bool {
+        self.public_file
     }
 
     pub fn ui_enabled(&self) -> bool {
@@ -558,7 +565,8 @@ impl Web {
             self.notify_scope.code()
         ));
         out.push_str(&format!(
-            ",\"ui\":{{\"grid\":{},\"country\":{},\"quality\":{},\"new\":{},\"rerun\":{},\"prime\":\"{}\",\"highlight\":{},\"favorite\":",
+            ",\"ui\":{{\"layout\":\"{}\",\"grid\":{},\"country\":{},\"quality\":{},\"new\":{},\"rerun\":{},\"prime\":\"{}\",\"highlight\":{},\"favorite\":",
+            ui.layout(),
             ui.grid_layout,
             ui.show_country,
             ui.show_quality,
@@ -806,7 +814,7 @@ fn json_list(out: &mut String, items: &[String]) {
 
 /// Settings whose change only takes effect when the program is started again (the server itself, and what it started with).
 const NEEDS_RESTART: &[&str] =
-    &["web_dir", "serve_port", "serve_bind", "web_ui", "web_user", "web_password", "tui_serve", "service_serve", "output", "cache_dir", "update_times"];
+    &["public_file", "web_dir", "serve_port", "serve_bind", "web_ui", "web_user", "web_password", "tui_serve", "service_serve", "output", "cache_dir", "update_times"];
 
 fn prime_ts(day: NaiveDate, minutes: u32) -> Option<i64> {
     use chrono::TimeZone;
@@ -1070,7 +1078,7 @@ impl Web {
         let ui_urls = if self.ui { addr.map(|a| crate::serve::urls(a, "")).unwrap_or_default() } else { Vec::new() };
         let mut out = String::from("{\"bind\":");
         json_str(&mut out, &self.serve_bind);
-        out.push_str(&format!(",\"port\":{},\"ui\":{},\"user\":", self.serve_port, self.ui));
+        out.push_str(&format!(",\"port\":{},\"ui\":{},\"public_file\":{},\"user\":", self.serve_port, self.ui, self.public_file));
         json_str(&mut out, &self.user);
         out.push_str(",\"file\":");
         json_str(&mut out, &name);
@@ -1619,7 +1627,7 @@ mod tests {
 
         // the guide is not there: the page can still start (to run the first update), the guide calls say so
         let info = text(&web.handle(&get("/api/info", ""), &[]).await.unwrap());
-        assert!(info.contains("\"guide\":false") && info.contains("\"channels\":0") && info.contains("\"ui\":{\"grid\":false"), "{info}");
+        assert!(info.contains("\"guide\":false") && info.contains("\"channels\":0") && info.contains("\"ui\":{\"layout\":\"list\",\"grid\":false"), "{info}");
         assert_eq!(web.handle(&get("/api/channels", ""), &[]).await.unwrap().status, 503);
 
         let update = text(&web.handle(&get("/api/update/status", ""), &[]).await.unwrap());

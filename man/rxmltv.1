@@ -16,7 +16,7 @@ share the file over HTTP, and run as a service that updates at set times and sen
 .PP
 With
 .B \-\-tui
-it opens a terminal UI: a guide browser (list and newspaper\-style grid), favorites, notifications,
+it opens a terminal UI: a guide browser (list, newspaper\-style grid and timeline), favorites, notifications,
 the update, the upload, sharing, and the settings.
 Settings are kept in
 .IR ~/.rxmltv/rxmltv.conf ;
@@ -156,6 +156,9 @@ The web UI shows alerts in the browser when a programme with a notification is a
 With a password it also has the Update, Upload, Share and Settings tabs of the terminal UI (the settings are edited in the settings file),
 and a request that changes something must carry the header \\fBX\\-Rxmltv\\fR that only the page sends.
 .TP
+.B \-\-public\-file
+With a web password set, still serve the XMLTV file itself, and only it, without a login (for players that cannot log in).
+.TP
 .BI \-\-web\-dir " folder"
 Serve the web app of the GUI (rxmltv-gui built for the web) from this folder at \fB/\fR; the built-in page stays at \fB/classic\fR.
 Default: \fB~/.rxmltv/web\fR, if it has an index.html.
@@ -186,7 +189,7 @@ Show the help.
 Seven tabs, \fB1\fR to \fB7\fR or \fBF1\fR to \fBF7\fR: Guide, Favorites, Notifications, Update, Upload, Share, Settings.
 \fB?\fR shows all keys. Tabs wrap onto more rows when the terminal is narrow.
 In the Guide, \fBb\fR sets or removes a notification for the programme, \fB*\fR makes it a favorite,
-\fBp\fR jumps to primetime, \fBn\fR to what is on now, \fBv\fR switches between list and grid, \fB/\fR searches.
+\fBp\fR jumps to primetime, \fBn\fR to what is on now, \fBv\fR switches between list, grid and timeline, \fB/\fR searches.
 In terminals that speak the Kitty graphics protocol or the iTerm2 inline image protocol channel logos and programme
 pictures are shown (settings \fBgraphics\fR, \fBshow_logos\fR, \fBshow_pictures\fR).
 .SH FILES

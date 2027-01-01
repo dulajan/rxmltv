@@ -183,6 +183,10 @@ Sedm karet (`1`-`7` nebo F1-F7; `?` ukáže všechny klávesy; `q` ukončí):
     přehledu, pořady dne (čas a název) jsou vypsány pod sebou v každém sloupci a podrobnosti jsou dole. `←`/`→`
     vybírají stanici, `↑`/`↓` pořad (sloupce se posouvají společně, takže stejný čas zůstává u všech stanic
     na stejné úrovni), `[`/`]` mění den. Sloupce jsou široké nejméně 28 znaků; zobrazí se, kolik se jich vejde.
+  - **Rozložení časová osa** (`v` přepíná seznam, mřížku, časovou osu, nebo Nastavení > Rozložení programu): jeden řádek na stanici, čas
+    napříč, jako televizní průvodce na obrazovce. Pořady jsou bloky tak široké, jak jsou dlouhé (okno 3 hodiny, na úzkém terminálu 2, které
+    sleduje vybraný pořad), nahoře je pravítko s časem. `↑`/`↓` vybírají stanici, `←`/`→` pořad, `[`/`]` mění den. Tečky oznámení a
+    oblíbených, zvýraznění hlavního času a to, co běží teď, fungují jako v mřížce. Webová stránka a GUI mají stejná tři rozložení.
   - Seznam pořadů má sloupce: `>` pro to, co běží teď, **tečku oznámení** (barva v Nastavení), čas,
     **tečku oblíbeného**, název. **Tečky žánrů** jsou
     u pravého okraje: jedna tečka za každé pravidlo žánru (Nastavení > Barvy teček žánrů), které na pořad
@@ -277,6 +281,9 @@ Server nabízí také **webové rozhraní**, prohlížeč programu pro počíta�
   Požadavek, který něco mění, musí přijít z webového rozhraní samotného (hlavička, kterou posílá jen ta stránka, a stejný původ), takže jiná
   webová stránka nemůže přimět váš prohlížeč měnit nastavení. Pamatujte, že `post_command` spouští při každé aktualizaci příkaz shellu: heslo
   dávejte jen lidem, kterým věříte.
+- **Soubor XMLTV bez přihlášení.** S nastaveným heslem si přehrávače a aplikace, které se přihlásit neumějí, program nestáhnou. `--public-file`
+  (`public_file = true`, Nastavení > Soubor XMLTV bez přihlášení) nabídne samotný soubor, a jen ten, bez přihlášení na stejném portu;
+  webové rozhraní, API a vše ostatní se o přihlášení dál ptá.
 - `--no-web-ui` (Nastavení > Webové rozhraní) sdílí jen soubor. Webové rozhraní je součástí i režimu `--service` (`service_serve`).
 - Oblíbené změněné na webu jsou v souboru hned; terminálové rozhraní je načte znovu při spuštění.
 
@@ -448,7 +455,7 @@ Pokud selže cokoli z toho, program je přesto zapsán a návratový kód je 3.
 Soubor nastavení je prostý text, jeden `klíč = hodnota` na řádek: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, opakované `channel`, volby ano/ne `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
 `keep_empty_channels`, `no_images`, opakované `import`, `combine`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` nebo `sk`), volby zobrazení `show_country`, `show_quality`,
-`show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` nebo `grid`), `favorite_color`, opakované `genre_color = klíčové slovo = barva`, a `post_command` a
+`show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list`, `grid` nebo `timeline`), `favorite_color`, opakované `genre_color = klíčové slovo = barva`, a `post_command` a
 nastavení `upload_*` (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).
 Barvy jsou názvy (`red`, `orange`, `lightblue` ...) nebo `#rrggbb`.

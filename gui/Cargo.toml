@@ -7,7 +7,7 @@
 #   cd gui && trunk build --release                       the web app, in gui/dist (see docs/GUI.md)
 [package]
 name = "rxmltv-gui"
-version = "0.1.39"
+version = "0.1.40"
 edition = "2021"
 rust-version = "1.85"
 description = "Desktop, mobile and web client of rxmltv, made with egui"

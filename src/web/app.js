@@ -3,6 +3,7 @@
 (() => {
   const TX = {
     en: {
+      layoutTimeline: 'Timeline',
       update: 'Update', upload: 'Upload', share: 'Share', settings: 'Settings', needAdmin: 'Set a web password to use this tab.',
       updStart: 'Start update', updCancel: 'Cancel', updRunning: 'Update is running…', updFinished: 'Update finished.', updFailed: 'The update failed',
       updPartly: 'Finished, but something could not be done (exit code 3).', upStart: 'Upload now', upRunning: 'Uploading…', upFinished: 'Upload finished.',
@@ -35,6 +36,7 @@
       c_director: 'Director', c_actor: 'Actors', c_presenter: 'Presenter', c_writer: 'Writer', c_producer: 'Producer', c_composer: 'Composer',
     },
     cs: {
+      layoutTimeline: 'Časová osa',
       update: 'Aktualizace', upload: 'Nahrání', share: 'Sdílení', settings: 'Nastavení', needAdmin: 'Pro tuto kartu nastavte heslo webu.',
       updStart: 'Spustit aktualizaci', updCancel: 'Zrušit', updRunning: 'Aktualizace běží…', updFinished: 'Aktualizace skončila.', updFailed: 'Aktualizace selhala',
       updPartly: 'Skončilo, ale něco se nepodařilo (kód 3).', upStart: 'Nahrát hned', upRunning: 'Nahrává se…', upFinished: 'Nahrávání skončilo.',
@@ -67,6 +69,7 @@
       c_director: 'Režie', c_actor: 'Hrají', c_presenter: 'Moderuje', c_writer: 'Scénář', c_producer: 'Producent', c_composer: 'Hudba',
     },
     sk: {
+      layoutTimeline: 'Časová os',
       update: 'Aktualizácia', upload: 'Nahrávanie', share: 'Zdieľanie', settings: 'Nastavenia', needAdmin: 'Pre túto kartu nastavte heslo webu.',
       updStart: 'Spustiť aktualizáciu', updCancel: 'Zrušiť', updRunning: 'Aktualizácia beží…', updFinished: 'Aktualizácia skončila.', updFailed: 'Aktualizácia zlyhala',
       updPartly: 'Skončilo, ale niečo sa nepodarilo (kód 3).', upStart: 'Nahrať hneď', upRunning: 'Nahráva sa…', upFinished: 'Nahrávanie skončilo.',
@@ -358,7 +361,8 @@
     else g.details.replaceChildren(el('div', { class: 'empty' }, t('selectProgramme')));
   }
 
-  const layout = () => store.get('rxmltv.layout', S.info.ui.grid ? 'grid' : 'list');
+  const layout = () => store.get('rxmltv.layout', S.info.ui.layout || 'list');
+  const LAYOUTS = ['list', 'grid', 'timeline'];
 
   function programmeRow(pr, ch, date, now, selected) {
     const ui = S.info.ui;
@@ -380,10 +384,60 @@
       bell, favorite, dots);
   }
 
+  /// The timeline: a row for each channel, the time across, the programmes as blocks as long as they are.
+  function timeline(channels, days, date, now) {
+    const PPM = 4; // pixels a minute
+    let from = Infinity;
+    let to = 0;
+    for (const day of days) for (const pr of day.p) { from = Math.min(from, pr.s); to = Math.max(to, pr.z); }
+    if (!Number.isFinite(from)) return el('div', { class: 'empty' }, t('nothing'));
+    from = Math.floor(from / 3600) * 3600;
+    to = Math.min(Math.ceil(to / 3600) * 3600, from + 30 * 3600);
+    const px = (seconds) => Math.round((seconds / 60) * PPM);
+    const track = (...kids) => {
+      const node = el('div', { class: 'tl-track' }, kids);
+      node.style.width = px(to - from) + 'px';
+      return node;
+    };
+    const hour = (ts) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' }).format(new Date(ts * 1000));
+    const marker = () => {
+      if (now < from || now > to) return null;
+      const line = el('div', { class: 'tl-now' });
+      line.style.left = px(now - from) + 'px';
+      return line;
+    };
+
+    const ticks = [];
+    for (let ts = from; ts < to; ts += 3600) {
+      const tick = el('div', { class: 'tl-tick' }, hour(ts));
+      tick.style.left = px(ts - from) + 'px';
+      ticks.push(tick);
+    }
+    const rows = [el('div', { class: 'tl-row tl-ruler' }, el('div', { class: 'tl-name' }), track(ticks))];
+    channels.forEach((channel, n) => {
+      const blocks = days[n].p.map((pr) => {
+        const classes = ['tl-block'];
+        if (pr.s <= now && now < pr.z) classes.push('now');
+        if (pr.z <= now) classes.push('past');
+        if (pr.pt) classes.push('prime');
+        const block = el('a', { class: classes.join(' '), href: `#/guide/${channel.i}/${date}/${pr.i}`, title: `${pr.h} ${pr.t}`, 'data-p': pr.i, 'data-ch': channel.i },
+          el('strong', {}, pr.h), ' ', pr.t, pr.f ? el('span', { class: 'dot' }, ' ●') : null, pr.b ? ' 🔔' : null);
+        block.style.left = px(pr.s - from) + 'px';
+        block.style.width = Math.max(2, px(pr.z - pr.s) - 2) + 'px';
+        return block;
+      });
+      rows.push(el('div', { class: 'tl-row' },
+        el('a', { class: 'tl-name', href: `#/guide/${channel.i}/${date}` }, channel.name), track(blocks, marker())));
+    });
+    return el('div', { class: 'tl' }, rows);
+  }
+
   /// The bar above the programmes: the channel, the days, the layout and the jump to primetime.
   function programmesHead(g, channel, ch, date, reload) {
-    const toggle = el('button', { class: 'button small', type: 'button' }, layout() === 'grid' ? t('layoutList') : t('layoutGrid'));
-    toggle.addEventListener('click', () => { store.set('rxmltv.layout', layout() === 'grid' ? 'list' : 'grid'); g.loaded = null; render(); });
+    // the button shows the layout it switches to: list, grid, timeline
+    const next = LAYOUTS[(LAYOUTS.indexOf(layout()) + 1) % LAYOUTS.length];
+    const toggle = el('button', { class: 'button small', type: 'button' }, t('layout' + next.charAt(0).toUpperCase() + next.slice(1)));
+    toggle.addEventListener('click', () => { store.set('rxmltv.layout', next); g.loaded = null; render(); });
     const prime = el('button', { class: 'button small', type: 'button', title: S.info.ui.prime }, t('prime'));
     prime.addEventListener('click', () => {
       const row = $('.row.prime', g.programmes);
@@ -401,14 +455,23 @@
       g.programmes.replaceChildren(el('div', { class: 'empty' }, t('selectChannel')));
       return;
     }
-    const grid = layout() === 'grid';
+    const mode = layout();
+    const grid = mode === 'grid';
     const columns = grid ? Math.max(2, Math.min(5, Math.floor((g.programmes.clientWidth || 700) / 230))) : 1;
-    const key = `${ch}|${date}|${grid ? columns : 'list'}`;
+    const key = `${ch}|${date}|${grid ? columns : mode}`;
+    g.root.classList.toggle('tlmode', mode === 'timeline');
     if (g.loaded !== key) {
       const now = nowSecs();
       const head = programmesHead(g, channel, ch, date);
       let body;
-      if (!grid) {
+      if (mode === 'timeline') {
+        // this channel and the ones after it, a row each, the time across
+        const at = S.channels.findIndex((c) => c.i === ch);
+        const shown = S.channels.slice(Math.max(0, at), Math.max(0, at) + 16);
+        const days = await Promise.all(shown.map((c) => api(`/api/day?ch=${c.i}&date=${encodeURIComponent(date)}`)));
+        if (mine !== S.token) return;
+        body = [timeline(shown, days, date, now)];
+      } else if (!grid) {
         const data = await api(`/api/day?ch=${ch}&date=${encodeURIComponent(date)}`);
         if (mine !== S.token) return;
         body = data.p.length ? data.p.map((pr) => programmeRow(pr, ch, date, now, false)) : [el('div', { class: 'empty' }, t('nothing'))];
@@ -425,12 +488,18 @@
       g.programmes.replaceChildren(head, ...body);
       g.loaded = key;
       // a fresh day: scroll so that what is on now (and what follows) is in view
-      const current = $('.row.now', g.programmes);
-      g.programmes.scrollTop = current ? Math.max(0, current.offsetTop - head.offsetHeight - 70) : 0;
+      if (mode === 'timeline') {
+        const current = $('.tl-block.now', g.programmes) || $('.tl-block.prime', g.programmes);
+        g.programmes.scrollLeft = current ? Math.max(0, current.offsetLeft - 60) : 0;
+        g.programmes.scrollTop = 0;
+      } else {
+        const current = $('.row.now', g.programmes);
+        g.programmes.scrollTop = current ? Math.max(0, current.offsetTop - head.offsetHeight - 70) : 0;
+      }
     }
-    for (const row of g.programmes.querySelectorAll('.row.sel')) row.classList.remove('sel');
+    for (const row of g.programmes.querySelectorAll('.sel')) row.classList.remove('sel');
     if (p != null) {
-      const row = $(`.row[data-p="${p}"][data-ch="${ch}"]`, g.programmes);
+      const row = $(`[data-p="${p}"][data-ch="${ch}"]`, g.programmes);
       row?.classList.add('sel');
       row?.scrollIntoView({ block: 'nearest' });
     }

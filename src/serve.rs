@@ -373,7 +373,10 @@ async fn respond(stream: &mut TcpStream, file: &Path, web: Option<&Web>) -> Opti
 
     // a password protects everything that is served: the web UI, its API and the guide file
     if let Some(web) = web {
-        if !web.authorized(request.header("authorization")) {
+        // the guide file itself can be left open, for players that cannot log in
+        let file_path = format!("/{}", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+        let public = web.public_file() && matches!(request.method.as_str(), "GET" | "HEAD") && percent_decode(&request.path) == file_path;
+        if !public && !web.authorized(request.header("authorization")) {
             tokio::time::sleep(Duration::from_millis(800)).await; // a wrong guess costs time
             let challenge = [("WWW-Authenticate", "Basic realm=\"rxmltv\", charset=\"UTF-8\"".to_string())];
             let bytes = send_small(stream, 401, "Unauthorized", "text/plain", "Authentication required\n", &challenge, head_only).await;
@@ -638,6 +641,22 @@ mod tests {
         let big = format!("POST /api/favorite HTTP/1.1\r\n{login}\r\nX-Rxmltv: 1\r\nContent-Length: 999999\r\n\r\n");
         assert!(fetch(addr, &big).await.starts_with("HTTP/1.1 413"));
         server.abort();
+
+        // a login, but the guide file left open: only the file is served without it
+        o.web_password = "secret".to_string();
+        o.public_file = true;
+        let web = Web::new_in(&o, &dir.join("rxmltv.conf"), dir.clone());
+        let listener = bind("127.0.0.1", 0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(run(listener, file.clone(), quiet(), Some(web)));
+        let open = fetch(addr, "GET /xmltv.xml HTTP/1.1\r\n\r\n").await;
+        assert!(open.starts_with("HTTP/1.1 200") && open.ends_with("</tv>"), "{open}");
+        assert!(fetch(addr, "HEAD /xmltv.xml HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 200"));
+        assert!(fetch(addr, "GET / HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 401"));
+        assert!(fetch(addr, "GET /api/info HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 401"));
+        assert!(fetch(addr, "GET /xmltv.xml.bak HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 401"));
+        server.abort();
+        o.public_file = false;
 
         // no password: no login, but the web UI cannot change anything
         o.web_password = String::new();

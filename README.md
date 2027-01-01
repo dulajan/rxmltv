@@ -180,6 +180,11 @@ Seven tabs (`1`-`7` or F1-F7; `?` shows all keys; `q` quits):
     the day's programmes (time and title) listed down each column and the details tab below. `←`/`→` pick the
     channel, `↑`/`↓` the programme (the columns scroll together, so the same time stays level across channels),
     `[`/`]` change day. Columns are at least 28 characters wide; as many as fit are shown.
+  - **Timeline layout** (`v` cycles list, grid, timeline, or Settings > Guide layout): one row per channel, the time across, like a TV
+    guide on a screen. Programmes are blocks as wide as they are long (a window of 3 hours, 2 on a narrow terminal, that follows the
+    selected programme), a ruler above shows the time. `↑`/`↓` pick the channel, `←`/`→` the programme, `[`/`]` change day. The
+    notification and favorite dots, the primetime highlight and what is on now work as in the grid. The web page and the GUI have
+    the same three layouts.
   - The programme list has columns: `>` for what is on now, a **notification dot** (colour in Settings), the time,
     a **favorite dot**, the title. The
     **genre dots** sit at the right border: one dot for every genre rule (Settings > Genre dot colours) that
@@ -275,6 +280,9 @@ It reads the same XMLTV file and the same favorites as the terminal UI.
   A request that changes something has to come from the web UI itself (a header only that page sends, and the same origin), so another web
   page cannot make your browser change settings. Remember that `post_command` runs a shell command at every update: give the password only to
   people you trust.
+- **The XMLTV file without a login.** With a password set, players and apps that cannot log in cannot fetch the guide. `--public-file`
+  (`public_file = true`, Settings > XMLTV file without login) serves the file itself, and only it, without the login on the same port;
+  the web UI, the API and everything else still ask for it.
 - `--no-web-ui` (Settings > Web UI) shares only the file. The web UI is part of `--service` too (`service_serve`).
 - Favorites changed on the web are in the file at once; the terminal UI reads them again when it starts.
 
@@ -454,7 +462,7 @@ If either fails, the guide is still written and the exit code is 3.
 The settings file is plain text, one `key = value` per line: `days`, `output`, `cache_dir`, `concurrency`,
 `groups`, repeated `channel`, the yes/no options `clean_cache`, `strip_hd_tv`, `keep_title_numbers`,
 `keep_empty_channels`, `no_images`, repeated `import`, `combine`, `use_server`, `keep_days`, `cache_pictures`, `picture_cache_days`, `download_images`, `retry_missing`, `refresh_channels`, `compress_cache`, `english_genres`, `slovak_genres`, `tui_serve`, `graphics`, `show_logos`, `show_pictures`, `serve_port`, `serve_bind`, `web_ui`, `web_user`, `web_password`, `update_times`, `service_serve`, `notify_popup`, `notify_sound`, `notify_apprise`, `apprise_command`, `apprise_urls`, `notify_minutes`, `notify_repeat`, `notify_scope`, `notify_color`, `language` (`en`, `cs` or `sk`), the display options `show_country`, `show_quality`,
-`show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list` or `grid`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
+`show_new`, `show_rerun`, `primetime` (`HH:MM`), `highlight_primetime`, `guide_layout` (`list`, `grid` or `timeline`), `favorite_color`, repeated `genre_color = keyword = colour`, and `post_command` and the
 `upload_*` settings (`upload_after_update`, `upload_protocol`, `upload_host`, `upload_port`, `upload_user`,
 `upload_password`, `upload_folder`, `upload_name`, `upload_key`, `upload_key_passphrase`, `upload_insecure`).
 Colours are names (`red`, `orange`, `lightblue` ...) or `#rrggbb`.
