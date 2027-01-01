@@ -62,6 +62,34 @@ fn color(name: &str) -> Option<Color32> {
     })
 }
 
+/// The app of the Android activity, kept to ask the system how much of the screen the bars cover.
+#[cfg(target_os = "android")]
+pub(crate) static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> = std::sync::OnceLock::new();
+
+/// The room (in points) to leave at the top and the bottom of the screen for the status bar, a camera cut-out and the
+/// navigation bar: the app is drawn under them on Android, where a button behind the status bar cannot be touched.
+fn safe_insets(ctx: &egui::Context) -> (f32, f32) {
+    #[cfg(target_os = "android")]
+    {
+        let ppp = ctx.pixels_per_point().max(0.1);
+        let (mut top, mut bottom) = (0.0_f32, 0.0_f32);
+        if let Some(app) = ANDROID_APP.get() {
+            let rect = app.content_rect();
+            if rect.right > rect.left && rect.bottom > rect.top {
+                top = rect.top.max(0) as f32 / ppp;
+                bottom = (ctx.screen_rect().height() * ppp - rect.bottom as f32).max(0.0) / ppp;
+            }
+        }
+        // when the system does not say, leave room anyway: a control under the bar is lost, a gap is only a gap
+        (if top > 1.0 { top } else { 40.0 }, if bottom > 1.0 { bottom } else { 20.0 })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = ctx;
+        (0.0, 0.0)
+    }
+}
+
 // ---------- the server ----------
 
 enum Msg {
@@ -1345,6 +1373,15 @@ impl eframe::App for App {
             self.handle(ctx, msg);
         }
 
+        // room for the bars of the system (Android)
+        let (inset_top, inset_bottom) = safe_insets(ctx);
+        if inset_top > 0.0 {
+            egui::TopBottomPanel::top("inset_top").exact_height(inset_top).frame(egui::Frame::NONE).show_separator_line(false).show(ctx, |_| {});
+        }
+        if inset_bottom > 0.0 {
+            egui::TopBottomPanel::bottom("inset_bottom").exact_height(inset_bottom).frame(egui::Frame::NONE).show_separator_line(false).show(ctx, |_| {});
+        }
+
         // jobs: watch them while they run
         let time = ctx.input(|i| i.time);
         if (self.update.running || self.upload.running) && time - self.last_poll > 1.0 {
@@ -1433,6 +1470,7 @@ impl eframe::App for App {
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
+    let _ = ANDROID_APP.set(app.clone());
     let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     let _ = eframe::run_native("rxmltv", options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
 }
